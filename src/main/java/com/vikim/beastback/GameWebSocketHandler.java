@@ -1,22 +1,20 @@
 package com.vikim.beastback;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class GameWebSocketHandler extends TextWebSocketHandler {
 
-    private final Map<String, WebSocketSession> sessions =
-            new ConcurrentHashMap<>();
+    private final WsSession wsSession;
+    private final GameMessageRouter messageRouter;
 
     @Override
     public void afterConnectionEstablished(
@@ -24,19 +22,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         System.out.println("玩家连接：" + session.getId());
 
-        // 包装 Session，协调对同一 ws 连接的并发发送
-        WebSocketSession safeSession =
-                new ConcurrentWebSocketSessionDecorator(
-                        session,
-                        10_000,      // 发送时间限制：10秒
-                        64 * 1024    // 缓冲区限制：64KB
-                );
+        wsSession.add(session);
 
-        sessions.put(safeSession.getId(), safeSession);
+        wsSession.send(session, new WsResponse(
+                "GREETING",
+                null,
+                "欢迎连接！ID=" + session.getId()
+        ));
 
-        send(safeSession, "欢迎连接！ID=" + session.getId());
-
-        System.out.println("当前在线连接数：" + sessions.size());
+        System.out.println("当前在线连接数：" + wsSession.size());
     }
 
     // 客户端发送一条文本消息后，Spring 会调用这个方法处理
@@ -49,25 +43,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 如果客户端发送 JSON，那么得到的也是一个 JSON 字符串
         System.out.println("收到消息：" + message.getPayload());
 
-        // 广播
-        for (WebSocketSession target : sessions.values()) {
-            send(target,
-                    "广播[" + session.getId() + "]：" + message.getPayload());
-        }
-    }
-
-    private void send(WebSocketSession target, String content) {
-        if (target == null || !target.isOpen()) {
-            return;
-        }
-
-        try {
-            target.sendMessage(new TextMessage(content));
-        } catch (Exception e) {
-            System.err.println(
-                    "发送失败：" + target.getId()
-            );
-        }
+        messageRouter.route(session, message.getPayload());
     }
 
     @Override
@@ -81,9 +57,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 但注意：不应把每一次网络断开都立即认定为玩家主动退出游戏。正式游戏通常还要支持重连宽限期
         log.info("玩家断开：{},{},{}", session.getId(), status.getCode(), status.getReason());
 
-        sessions.remove(session.getId());
+        wsSession.remove(session.getId());
 
-        System.out.println("当前在线连接数：" + sessions.size());
+        System.out.println("当前在线连接数：" + wsSession.size());
     }
 
     @Override
@@ -98,7 +74,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 "通信错误：" + exception.getMessage()
         );
 
-        sessions.remove(session.getId());
+        wsSession.remove(session.getId());
 
         if (session.isOpen()) {
             session.close(CloseStatus.SERVER_ERROR);

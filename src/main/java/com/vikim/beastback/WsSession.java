@@ -1,0 +1,62 @@
+package com.vikim.beastback;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Component
+@RequiredArgsConstructor
+public class WsSession {
+
+    private final Map<String, WebSocketSession> sessions =
+            new ConcurrentHashMap<>();
+
+    private final ObjectMapper objectMapper;
+
+    public int size(){
+        return sessions.size();
+    }
+
+    public void add(WebSocketSession session){
+        // 包装 Session，协调对同一 ws 连接的并发发送
+        WebSocketSession safeSession =
+                new ConcurrentWebSocketSessionDecorator(
+                        session,
+                        10_000,      // 发送时间限制：10秒
+                        64 * 1024    // 缓冲区限制：64KB
+                );
+
+        sessions.put(safeSession.getId(), safeSession);
+    }
+
+    public void remove(String sessionId) {
+        sessions.remove(sessionId);
+    }
+
+    public void send(WebSocketSession session, WsResponse response) throws IOException {
+        WebSocketSession target =
+                sessions.get(session.getId());
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        String json =
+                objectMapper.writeValueAsString(response);
+
+        target.sendMessage(new TextMessage(json));
+    }
+
+    public void broadcast(WsResponse response) throws IOException {
+        for (WebSocketSession session : sessions.values()) {
+            send(session, response);
+        };
+    }
+}
