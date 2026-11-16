@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+// ws 连接管理
 @Component
 @RequiredArgsConstructor
 public class WsSession {
@@ -43,6 +44,20 @@ public class WsSession {
     public void send(WebSocketSession session, WsResponse response) throws IOException {
         WebSocketSession target =
                 sessions.get(session.getId());
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        String json =
+                objectMapper.writeValueAsString(response);
+
+        target.sendMessage(new TextMessage(json));
+    }
+
+    public void sendToSessionId(String sessionId, WsResponse response) throws IOException {
+        WebSocketSession target =
+                sessions.get(sessionId);
 
         if (target == null || !target.isOpen()) {
             return;

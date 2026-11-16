@@ -1,5 +1,6 @@
 package com.vikim.beastback;
 
+import com.vikim.beastback.gameroom.RoomCommandHandler;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Map;
 
+// 路由 ws 消息，根据 type 交给不同的处理逻辑
 @Component
 @RequiredArgsConstructor
 public class GameMessageRouter {
@@ -17,6 +19,7 @@ public class GameMessageRouter {
     private final WsSession wsSession;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final RoomCommandHandler roomCommandHandler;
 
     public void route(WebSocketSession session, String payload) throws IOException {
         WsRequest request;
@@ -59,6 +62,10 @@ public class GameMessageRouter {
             );
 
             case "BROADCAST_MSG" -> handleBroadcast(session, request);
+
+            // 房间相关消息，交给专门的房间 service 处理
+            case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM" ->
+                    roomCommandHandler.handle(session, request);
 
             case "FLIP" -> handleFlip(session, request);
 

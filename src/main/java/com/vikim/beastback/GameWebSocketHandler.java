@@ -1,5 +1,6 @@
 package com.vikim.beastback;
 
+import com.vikim.beastback.gameroom.RoomCommandHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -8,6 +9,9 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.util.Map;
+
+// 管理 websocket 连接的生命周期
 @Component
 @Slf4j
 @RequiredArgsConstructor
@@ -15,6 +19,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private final WsSession wsSession;
     private final GameMessageRouter messageRouter;
+    private final RoomCommandHandler roomCommandHandler;
 
     @Override
     public void afterConnectionEstablished(
@@ -22,12 +27,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         System.out.println("玩家连接：" + session.getId());
 
+        // 保存 ws 连接/会话
         wsSession.add(session);
 
         wsSession.send(session, new WsResponse(
-                "GREETING",
+                "CONNECTED",
                 null,
-                "欢迎连接！ID=" + session.getId()
+                Map.of(
+                    "sessionId", session.getId()
+                )
         ));
 
         System.out.println("当前在线连接数：" + wsSession.size());
@@ -49,7 +57,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(
             WebSocketSession session,
-            CloseStatus status) throws Exception {
+            CloseStatus status) {
         // 连接关闭后调用，可以在这里清理连接相关的内存状态，例如：
         // 从在线会话集合中移除。
         // 更新玩家在线状态。
@@ -58,6 +66,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         log.info("玩家断开：{},{},{}", session.getId(), status.getCode(), status.getReason());
 
         wsSession.remove(session.getId());
+        roomCommandHandler.onDisconnected(session.getId());
 
         System.out.println("当前在线连接数：" + wsSession.size());
     }
@@ -75,6 +84,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         );
 
         wsSession.remove(session.getId());
+        roomCommandHandler.onDisconnected(session.getId());
 
         if (session.isOpen()) {
             session.close(CloseStatus.SERVER_ERROR);
