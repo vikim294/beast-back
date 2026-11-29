@@ -10,46 +10,26 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.SecureRandom;
-
 @RestController
 @RequestMapping("/auth")
 @Slf4j
 @RequiredArgsConstructor
 public class AuthController {
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private final AuthService authService;
     private final JwtProperties properties;
 
     @Value("${app.cookie.secure}")
     boolean cookieSecure;
 
-    private String generateCode() {
-        int code = SECURE_RANDOM.nextInt(1_000_000);
-        return String.format("%06d", code);
-    }
-
     // 根据用户提供的手机号，发送验证码的接口
     @PostMapping("/verification-code")
-    public ApiResponse<String> sendVerificationCode(
+    public ApiResponse<Void> sendVerificationCode(
             @RequestParam("phoneNumber") String phoneNumber
     ){
-        // todo 限流
+        authService.sendVerificationCode(phoneNumber);
 
-        // 使用 SecureRandom 生成六位随机验证码
-        String verificationCode = generateCode();
-
-        // todo 存 redis
-
-
-        // todo 构造短信文案
-
-        // todo 第三方短信发送服务
-
-        log.debug("verificationCode: {} for {}", verificationCode, phoneNumber);
-
-        return ApiResponse.success("发送短信验证码成功", verificationCode);
+        return ApiResponse.success("发送短信验证码成功");
     }
 
     // （注册并）登录

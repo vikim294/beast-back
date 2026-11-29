@@ -14,6 +14,12 @@ public enum ErrorCode {
             "请求参数校验失败"
     ),
 
+    INVALID_VERIFICATION_CODE(
+            40001,
+            HttpStatus.BAD_REQUEST,
+            "验证码无效"
+    ),
+
     USER_NOT_FOUND(
             40004,
             HttpStatus.NOT_FOUND,
