@@ -38,6 +38,73 @@ public enum ErrorCode {
             "无权访问该资源"
     ),
 
+    INVALID_ROOM_ID(
+            41001,
+            HttpStatus.BAD_REQUEST,
+            "房间 ID 无效"
+    ),
+
+    ROOM_NOT_FOUND(
+            41002,
+            HttpStatus.NOT_FOUND,
+            "房间不存在"
+    ),
+
+    ROOM_FULL(
+            41003,
+            HttpStatus.CONFLICT,
+            "房间已满"
+    ),
+
+    ALREADY_IN_ROOM(
+            41004,
+            HttpStatus.CONFLICT,
+            "已在房间中"
+    ),
+
+    NOT_IN_ROOM(
+            41005,
+            HttpStatus.CONFLICT,
+            "当前不在房间中"
+    ),
+
+    DUPLICATE_ROOM_CHAT_MSG(
+            42001,
+            HttpStatus.CONFLICT,
+            "聊天消息重复"
+    ),
+
+    ALREADY_SCHEDULED_HEARTBEAT(
+            43001,
+            HttpStatus.CONFLICT,
+            "已安排心跳"
+    ),
+
+//    SEND_PING_FAILED(
+//            43002,
+//            HttpStatus.INTERNAL_SERVER_ERROR,
+//            "服务端发送 PING 失败"
+//    ),
+
+//    CLOSE_SESSION_FAILED(
+//            43003,
+//            HttpStatus.INTERNAL_SERVER_ERROR,
+//            "关闭 ws 会话失败"
+//    ),
+
+    INVALID_PLAYER_ID(
+            44001,
+            HttpStatus.BAD_REQUEST,
+            "player ID 无效"
+    ),
+
+    PLAYER_NOT_EXIST(
+            44002,
+            HttpStatus.NOT_FOUND,
+            "player 不存在"
+    ),
+
+
     INTERNAL_ERROR(
             50000,
             HttpStatus.INTERNAL_SERVER_ERROR,

@@ -1,4 +1,4 @@
-package com.vikim.beastback;
+package com.vikim.beastback.ws;
 
 public record WsResponse(
         String type,

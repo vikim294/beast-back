@@ -1,4 +1,4 @@
-package com.vikim.beastback;
+package com.vikim.beastback.ws;
 
 import com.vikim.beastback.gameroom.RoomCommandHandler;
 import jakarta.validation.Validator;
@@ -64,7 +64,8 @@ public class GameMessageRouter {
             case "BROADCAST_MSG" -> handleBroadcast(session, request);
 
             // 房间相关消息，交给专门的房间 service 处理
-            case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM" ->
+            case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM",
+                 "ROOM_CHAT_MSG" ->
                     roomCommandHandler.handle(session, request);
 
             case "FLIP" -> handleFlip(session, request);

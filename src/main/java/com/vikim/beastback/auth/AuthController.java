@@ -2,6 +2,8 @@ package com.vikim.beastback.auth;
 
 import com.vikim.beastback.common.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,7 +27,15 @@ public class AuthController {
     // 根据用户提供的手机号，发送验证码的接口
     @PostMapping("/verification-code")
     public ApiResponse<Void> sendVerificationCode(
-            @RequestParam("phoneNumber") String phoneNumber
+
+            // todo 错误信息没展示，都是"请求参数校验失败"
+            @NotBlank(message = "手机号不能为空")
+            @Pattern(
+                    regexp = "1[3-9][0-9]{9}",
+                    message = "手机号格式不正确"
+            )
+            @RequestParam("phoneNumber")
+            String phoneNumber
     ){
         authService.sendVerificationCode(phoneNumber);
 
@@ -53,5 +63,23 @@ public class AuthController {
                 .ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(ApiResponse.success("登录成功"));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+    ){
+        ResponseCookie cookie = ResponseCookie
+                .from("access_token", "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+
+        return ResponseEntity
+                .ok()
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(ApiResponse.success("退出登录成功"));
     }
 }

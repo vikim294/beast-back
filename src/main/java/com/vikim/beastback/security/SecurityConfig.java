@@ -1,6 +1,7 @@
 package com.vikim.beastback.security;
 
 import jakarta.servlet.http.Cookie;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,6 +13,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 
+@Slf4j
 @Configuration
 // 当前依赖没有引入 Boot Security 自动配置模块
 // @EnableMethodSecurity 不会创建 HttpSecurity
@@ -65,6 +67,8 @@ public class SecurityConfig {
         return request -> {
             String method = request.getMethod();
             String path = request.getServletPath();
+
+            log.debug("🛜 {} {}", method, path);
 
             // 匿名路径直接返回 null：不使用已有 JWT 进行认证，忽略已有 JWT
             // 这样即使浏览器带着过期 JWT 访问这些匿名路径，也不会尝试认证，否则过期 JWT 认证时会 401，导致无法重新登录

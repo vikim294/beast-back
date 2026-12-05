@@ -1,4 +1,4 @@
-package com.vikim.beastback;
+package com.vikim.beastback.ws;
 
 import tools.jackson.databind.JsonNode;
 

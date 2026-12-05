@@ -1,7 +1,9 @@
-package com.vikim.beastback;
+package com.vikim.beastback.ws;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -73,5 +75,33 @@ public class WsSession {
         for (WebSocketSession session : sessions.values()) {
             send(session, response);
         };
+    }
+
+    public void sendPingToSessionId(String sessionId) throws IOException {
+        WebSocketSession target =
+                sessions.get(sessionId);
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        target.sendMessage(new PingMessage());
+    }
+
+    public void closeSession(String sessionId) throws IOException {
+        WebSocketSession target =
+                sessions.get(sessionId);
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        target.close(CloseStatus.SESSION_NOT_RELIABLE);
+    }
+
+    public boolean isSessionOpen(String sessionId) {
+        if(sessions.get(sessionId) == null) return false;
+
+        return sessions.get(sessionId).isOpen();
     }
 }

@@ -1,16 +1,20 @@
 package com.vikim.beastback.gameroom;
 
-import com.vikim.beastback.GameRoomService;
-import com.vikim.beastback.WsRequest;
-import com.vikim.beastback.WsResponse;
-import com.vikim.beastback.WsSession;
+import com.vikim.beastback.ws.WsRequest;
+import com.vikim.beastback.ws.WsResponse;
+import com.vikim.beastback.ws.WsSession;
+import com.vikim.beastback.common.BusinessException;
+import com.vikim.beastback.common.ErrorCode;
+import com.vikim.beastback.common.UserAuthentication;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.util.List;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 
 // 接收创建、加入、退出房间的命令 然后调用 GameRoomService 进行实际的房间操作
 // 此外，回复 ACK 或 ERROR 消息，广播房间成员变化的消息
@@ -20,13 +24,18 @@ public class RoomCommandHandler {
 
     private final GameRoomService gameRoomService;
     private final WsSession wsSession;
+    private final ObjectMapper objectMapper;
+
+    private Long getUserId(WebSocketSession session){
+        return UserAuthentication.getUserId(session.getPrincipal());
+    }
 
     public void handle(WebSocketSession session, WsRequest request) throws IOException {
 
         try {
             switch (request.type()) {
                 case "CREATE_ROOM" -> {
-                    RoomSnapshot room = gameRoomService.create(session.getId());
+                    RoomSnapshot room = gameRoomService.create(session);
 
                     ack(session, request.requestId(), Map.of("roomId", room.roomId()));
 
@@ -34,26 +43,55 @@ public class RoomCommandHandler {
                 }
 
                 case "JOIN_ROOM" -> {
-                    RoomSnapshot room = gameRoomService.join(session.getId(), getRoomId(request));
+                    RoomSnapshot room = gameRoomService.join(session, getRoomId(request));
 
-                    ack(session, request.requestId(), Map.of("roomId", room.roomId()));
+                    ack(session, request.requestId(), Map.of(
+                            "roomId", room.roomId()
+                    ));
 
                     notifyRoom(room);
                 }
 
                 case "LEAVE_ROOM" -> {
-                    LeaveResult room = gameRoomService.leave(session.getId());
+                    LeaveResult room = gameRoomService.leave(session);
 
                     ack(session, request.requestId(), Map.of("left", true));
 
                     notifyRemaining(room);
                 }
+
+                case "ROOM_CHAT_MSG" -> {
+                    // 所在 room
+                    String content = objectMapper.treeToValue(
+                            request.data(),
+                            String.class
+                    );
+
+                    // 构建 msg
+                    RoomChatMsg msg = new RoomChatMsg(
+                            request.requestId(),
+                            getUserId(session),
+                            content,
+                            Instant.now()
+                    );
+
+                    // 保存 msg 到 room
+                    gameRoomService.handleChatMsg(session.getId(), msg);
+
+                    ack(session, request.requestId(), null);
+
+                    // 房间广播聊天消息
+                    broadcastChatMsg(gameRoomService.getSessionIdsInRoom(session.getId()), msg);
+                }
             }
-        } catch (RoomException e) {
+        } catch (BusinessException e) {
             wsSession.send(session, new WsResponse(
                     "ERROR",
                     request.requestId(),
-                    Map.of("code", e.code())
+                    Map.of(
+                            "code", e.getErrorCode().getCode(),
+                            "message", e.getErrorCode().getMessage()
+                    )
             ));
         }
     }
@@ -61,7 +99,7 @@ public class RoomCommandHandler {
     private String getRoomId(WsRequest request) {
         if (request.data() == null
                 || !request.data().path("roomId").isTextual()) {
-            throw new RoomException("INVALID_ROOM_ID");
+            throw new BusinessException(ErrorCode.INVALID_ROOM_ID);
         }
 
         return request.data().get("roomId").asText();
@@ -76,32 +114,62 @@ public class RoomCommandHandler {
     }
 
     private void notifyRoom(RoomSnapshot room) {
-       broadcast(room.memberIds(), new WsResponse(
+       broadcast(room.sessionIds(), new WsResponse(
                "ROOM_UPDATED",
                null,
                Map.of(
                        "roomId", room.roomId(),
-                       "members", room.memberIds()
+                       "members", room.playerIds()
                )
        ));
     }
 
     private void notifyRemaining(LeaveResult room) {
-        broadcast(room.remainingIds(), new WsResponse(
+        broadcast(room.sessionIds(), new WsResponse(
                 "ROOM_UPDATED",
                 null,
                 Map.of(
                         "roomId", room.roomId(),
-                        "members", room.remainingIds()
+                        "members", room.playerIds()
+                )
+        ));
+    }
+
+    private void broadcastChatMsg(Set<String> sessionIds, RoomChatMsg msg) {
+        broadcast(sessionIds, new WsResponse(
+                "ROOM_CHAT_MSG",
+                null,
+                msg
+        ));
+    }
+
+    public void broadcastOnlineStatus(Set<String> sessionIds, Long playerId, boolean online) {
+        broadcast(sessionIds, new WsResponse(
+                "ROOM_ONLINE_STATUS",
+                null,
+                Map.of(
+                        "playerId", playerId,
+                        "online", online
+                )
+        ));
+    }
+
+    public void sendChatMsgList(String sessionId) throws IOException {
+        wsSession.sendToSessionId(sessionId, new WsResponse(
+                "ROOM_CHAT_MSG_LIST",
+                null,
+                Map.of(
+                        "roomId", gameRoomService.getRoomId(sessionId),
+                        "chatMsgList", gameRoomService.getChatMsgList(sessionId)
                 )
         ));
     }
 
     private void broadcast(
-            List<String> memberIds,
+            Set<String> sessionIds,
             WsResponse response) {
 
-        for (String id : memberIds) {
+        for (String id : sessionIds) {
             try {
                 wsSession.sendToSessionId(id, response);
             } catch (Exception e) {
@@ -111,8 +179,8 @@ public class RoomCommandHandler {
         }
     }
 
-    public void onDisconnected(String sessionId) {
-        LeaveResult result = gameRoomService.disconnect(sessionId);
+    public void onDisconnected(String sessionId, Long userId) {
+        LeaveResult result = gameRoomService.disconnect(sessionId, userId);
 
         if (result != null) {
             notifyRemaining(result);

@@ -1,4 +1,4 @@
-package com.vikim.beastback;
+package com.vikim.beastback.ws;
 
 
 import lombok.RequiredArgsConstructor;
@@ -22,6 +22,6 @@ public class WebSocketConfig implements WebSocketConfigurer {
         // 将指定路径上的 WebSocket 握手和后续 WebSocket 通信交给对应 Handler
         registry.addHandler(handler, "/ws/game")
                 // 指定允许哪些浏览器页面来源跨域建立 WebSocket 连接
-                .setAllowedOrigins("http://localhost:5173");
+                .setAllowedOrigins("http://localhost:5173", "http://192.168.1.3:5173");
     }
 }
