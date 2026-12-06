@@ -39,7 +39,7 @@ public class AuthService {
 
         // todo 第三方短信发送服务
 
-        log.debug("verificationCode: {} for {}", verificationCode, phoneNumber);
+        log.info("verificationCode: {} for {}", verificationCode, phoneNumber);
     }
 
     public String login(LoginRequest request){

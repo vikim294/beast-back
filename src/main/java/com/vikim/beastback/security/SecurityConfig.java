@@ -45,9 +45,7 @@ public class SecurityConfig {
                                 "/auth/verification-code",
                                 "/auth/login"
                         ).permitAll()
-//                        .requestMatchers(
-//                                HttpMethod.GET
-//                        ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/version").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
@@ -73,7 +71,8 @@ public class SecurityConfig {
             // 匿名路径直接返回 null：不使用已有 JWT 进行认证，忽略已有 JWT
             // 这样即使浏览器带着过期 JWT 访问这些匿名路径，也不会尝试认证，否则过期 JWT 认证时会 401，导致无法重新登录
             boolean anonymousEndpoint =
-                    "POST".equals(method) && ("/auth/login".equals(path) ||"/auth/verification-code".equals(path));
+                    ("POST".equals(method) && ("/auth/login".equals(path) || "/auth/verification-code".equals(path)))
+                            || ("GET".equals(method) && "/version".equals(path));
 
             if (anonymousEndpoint) {
                 return null;

@@ -2,6 +2,7 @@ package com.vikim.beastback.ws;
 
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
@@ -15,6 +16,9 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     private final GameWebSocketHandler handler;
 
+    @Value("${cors.allowed-origins}")
+    String corsAllowedOrigins;
+
     @Override
     public void registerWebSocketHandlers(
             WebSocketHandlerRegistry registry) {
@@ -22,6 +26,6 @@ public class WebSocketConfig implements WebSocketConfigurer {
         // 将指定路径上的 WebSocket 握手和后续 WebSocket 通信交给对应 Handler
         registry.addHandler(handler, "/ws/game")
                 // 指定允许哪些浏览器页面来源跨域建立 WebSocket 连接
-                .setAllowedOrigins("http://localhost:5173", "http://192.168.1.3:5173");
+                .setAllowedOrigins(corsAllowedOrigins.split(","));
     }
 }
