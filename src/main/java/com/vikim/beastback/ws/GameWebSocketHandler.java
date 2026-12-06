@@ -125,8 +125,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 没有必要在收到 PONG 时更新 online 为 true + 通知房间，而是放到用户重新建立连接后做这两件事
 
         // 响应定时器外收到 PONG
-        // 此时连接已经 close
-        // 什么都不做
+        // 现在前两次超时后连接仍然存在
+        // 第三次超时后 close 连接
 
         // 如果收到 session 的 PONG 时连接已经关闭，则 return
         if(!session.isOpen()) {
@@ -193,7 +193,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 // 用户仍不在线
                 if(!playerService.getPlayerOnline(playerSnapshot.id())) {
-                    log.info("📅 玩家 {} 的宽限期到了", playerSnapshot.id());
 
                     if(gameRoomService.isPlayerInRoom(playerSnapshot.id())) {
                         // 如果用户达到重连宽限期，才把玩家移出房间
