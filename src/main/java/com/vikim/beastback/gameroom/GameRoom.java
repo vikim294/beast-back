@@ -4,6 +4,7 @@ import com.vikim.beastback.common.ErrorCode;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.security.SecureRandom;
 import java.util.*;
 
 @Slf4j
@@ -18,11 +19,19 @@ public class GameRoom {
     // chat msg requestId -> RoomChatMsg
     private final LinkedHashMap<String, RoomChatMsg> chatMsgList = new LinkedHashMap<>();
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     public GameRoom(
             Long hostId
     ){
-        id = UUID.randomUUID().toString();
+        id = generateRoomNum();
         playerIds.add(hostId);
+    }
+
+    private String generateRoomNum() {
+        // todo 唯一性校验和重试逻辑
+        int code = SECURE_RANDOM.nextInt(10_000);
+        return String.format("%04d", code);
     }
 
     public void join(
