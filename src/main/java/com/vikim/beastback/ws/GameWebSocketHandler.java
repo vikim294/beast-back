@@ -71,9 +71,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         // 如果是重连连接
         if(connectionResult.exist()) {
+            // 关闭旧连接
             if(connectionResult.previousSessionId() != null) {
-                // 关闭旧连接
-                wsSession.closeSession(connectionResult.previousSessionId());
+                // 不应该因为旧连接关闭失败就让新连接初始化失败
+                try {
+                    wsSession.closeSession(connectionResult.previousSessionId());
+                } catch (IOException e) {
+                    log.warn("关闭旧 session {} 失败", connectionResult.previousSessionId(), e);
+                }
             }
 
             // 如果用户之前就在房间中
@@ -160,6 +165,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
             log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", playerSnapshot.id(), session.getId(), status.getCode(), status.getReason());
 
+            // todo 换成“玩家主动退出登录”，而不是状态码为 1000 就等于玩家主动断开
             if(status.getCode() == 1000) {
                 log.info("客户端「主动」断开连接");
                 LeaveResult leaveResult = playerConnectionService.handleNormalDisconnect(session);

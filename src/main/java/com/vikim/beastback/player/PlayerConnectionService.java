@@ -92,20 +92,23 @@ public class PlayerConnectionService {
 
     private LeaveResult handleOfflineFutureReach(WebSocketSession session, String id) {
         synchronized (lock) {
-            if(!playerService.hasPlayer(getUserId(session))) {
-                return null;
+            LeaveResult leaveResult = null;
+
+            if(playerService.hasPlayer(getUserId(session))) {
+                // 运行结束后，置为 null
+                boolean sameId = playerService.setPlayerOfflineFuture(getUserId(session), null, id);
+                if(sameId){
+                    log.info("⏰ 用户 {} 的宽限期定时器到了", getUserId(session));
+
+                    // 如果用户达到重连宽限期，才把玩家移出房间
+                    leaveResult = gameRoomService.disconnect(getUserId(session));
+
+                    // 移除 player
+                    playerService.removePlayer(getUserId(session));
+                }
             }
 
-            // 运行结束后，置为 null
-            boolean sameId = playerService.setPlayerOfflineFuture(getUserId(session), null, id);
-            if(sameId){
-                log.info("⏰ 用户 {} 的宽限期定时器到了", getUserId(session));
-
-                // 如果用户达到重连宽限期，才把玩家移出房间
-                return gameRoomService.disconnect(getUserId(session));
-            }
-
-            return null;
+            return leaveResult;
         }
     }
 }
