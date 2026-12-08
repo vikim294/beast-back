@@ -1,5 +1,6 @@
 package com.vikim.beastback.gameroom;
 
+import com.vikim.beastback.player.PlayerService;
 import com.vikim.beastback.ws.WsRequest;
 import com.vikim.beastback.ws.WsResponse;
 import com.vikim.beastback.ws.WsSession;
@@ -31,7 +32,6 @@ public class RoomCommandHandler {
     }
 
     public void handle(WebSocketSession session, WsRequest request) throws IOException {
-
         try {
             switch (request.type()) {
                 case "CREATE_ROOM" -> {
@@ -76,12 +76,12 @@ public class RoomCommandHandler {
                     );
 
                     // 保存 msg 到 room
-                    gameRoomService.handleChatMsg(session.getId(), msg);
+                    gameRoomService.handleChatMsg(session.getId(), getUserId(session), msg);
 
                     ack(session, request.requestId(), null);
 
                     // 房间广播聊天消息
-                    broadcastChatMsg(gameRoomService.getSessionIdsInRoom(session.getId()), msg);
+                    broadcastChatMsg(gameRoomService.getSessionIds(gameRoomService.getPlayerRoomId(getUserId(session))), msg);
                 }
             }
         } catch (BusinessException e) {
@@ -143,27 +143,28 @@ public class RoomCommandHandler {
         ));
     }
 
-    public void broadcastOnlineStatus(Set<String> sessionIds, Long playerId, boolean online) {
+    public void broadcastOnlineStatus(Set<String> sessionIds, Long playerId, boolean online, int onlineVersion) {
         broadcast(sessionIds, new WsResponse(
                 "ROOM_ONLINE_STATUS",
                 null,
                 Map.of(
                         "playerId", playerId,
-                        "online", online
+                        "online", online,
+                        "onlineVersion", onlineVersion
                 )
         ));
     }
 
-    public void sendChatMsgList(String sessionId) throws IOException {
-        wsSession.sendToSessionId(sessionId, new WsResponse(
-                "ROOM_CHAT_MSG_LIST",
-                null,
-                Map.of(
-                        "roomId", gameRoomService.getRoomId(sessionId),
-                        "chatMsgList", gameRoomService.getChatMsgList(sessionId)
-                )
-        ));
-    }
+//    public void sendChatMsgList(String sessionId) throws IOException {
+//        wsSession.sendToSessionId(sessionId, new WsResponse(
+//                "ROOM_CHAT_MSG_LIST",
+//                null,
+//                Map.of(
+//                        "roomId", gameRoomService.getRoomId(sessionId),
+//                        "chatMsgList", gameRoomService.getChatMsgList(sessionId)
+//                )
+//        ));
+//    }
 
     private void broadcast(
             Set<String> sessionIds,
@@ -179,11 +180,9 @@ public class RoomCommandHandler {
         }
     }
 
-    public void onDisconnected(String sessionId, Long userId) {
-        LeaveResult result = gameRoomService.disconnect(sessionId, userId);
-
-        if (result != null) {
-            notifyRemaining(result);
+    public void onDisconnected(LeaveResult leaveResult) {
+        if (leaveResult != null) {
+            notifyRemaining(leaveResult);
         }
     }
 }

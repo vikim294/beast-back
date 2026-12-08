@@ -2,16 +2,17 @@ package com.vikim.beastback.ws;
 
 import com.vikim.beastback.common.UserAuthentication;
 import com.vikim.beastback.gameroom.GameRoomService;
+import com.vikim.beastback.gameroom.LeaveResult;
 import com.vikim.beastback.gameroom.RoomCommandHandler;
-import com.vikim.beastback.gameroom.RoomRecoveryResult;
+import com.vikim.beastback.gameroom.RoomSnapshot;
 import com.vikim.beastback.heartbeat.HeartbeatService;
 import com.vikim.beastback.player.Player;
+import com.vikim.beastback.player.PlayerConnectionService;
 import com.vikim.beastback.player.PlayerService;
 import com.vikim.beastback.player.PlayerSnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
-import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PongMessage;
@@ -20,9 +21,8 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.ScheduledFuture;
+import java.util.Set;
 
 // 管理 websocket 连接的生命周期
 @Component
@@ -36,13 +36,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomCommandHandler roomCommandHandler;
     private final HeartbeatService heartbeatService;
     private final GameRoomService gameRoomService;
-    private final TaskScheduler taskScheduler;
-
+    private final PlayerConnectionService playerConnectionService;
 
     private Long getUserId(WebSocketSession session){
         return UserAuthentication.getUserId(session.getPrincipal());
     }
 
+    // todo 同一个账号不能多端登录（在登录流程中处理，不在 ws 处理）
     @Override
     public void afterConnectionEstablished(
             @NonNull WebSocketSession session) throws Exception {
@@ -51,6 +51,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         // 保存该 ws 连接/会话
         wsSession.add(session);
+
+        log.info("当前在线连接数 {}", wsSession.size());
 
         // 响应客户端 sessionId
         wsSession.send(session, new WsResponse(
@@ -62,42 +64,41 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         ));
 
         // 保存该 player
-        ConnectionResult connectionResult = playerService.save(getUserId(session), session.getId());
-        boolean exist = connectionResult.exist();
+        ConnectionResult connectionResult = playerConnectionService.handleUserConnect(session);
 
-        // 如果是重连连接
-        if(exist) {
-            // 如果用户之前就在房间中，更新 sessionId
-            RoomRecoveryResult roomRecoveryResult = gameRoomService.recoverIfIsMember(getUserId(session), session.getId());
-
-            if(roomRecoveryResult == null) {
-                return;
-            }
-
-            try {
-                // 如果玩家之前就在房间中，则通知房间
-                roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIdsInRoom(session.getId()), getUserId(session), true);
-
-                // 告诉用户“重新加入房间成功”
-                wsSession.sendToSessionId(session.getId(), new WsResponse(
-                        "ROOM_UPDATED",
-                        null,
-                        Map.of(
-                                "roomId", roomRecoveryResult.roomId(),
-                                "members", roomRecoveryResult.memberIds()
-                        )
-                ));
-            } catch (IOException e) {
-                log.error("给新 ws 会话发送消息失败", e);
-
-                wsSession.closeSession(session.getId());
-            }
-        }
-
-        // 开启心跳
+        // 为 session 开启心跳
         heartbeatService.schedule(session.getId(), getUserId(session));
 
-        log.info("当前在线连接数 {}", wsSession.size());
+        // 如果是重连连接
+        if(connectionResult.exist()) {
+            if(connectionResult.previousSessionId() != null) {
+                // 关闭旧连接
+                wsSession.closeSession(connectionResult.previousSessionId());
+            }
+
+            // 如果用户之前就在房间中
+            RoomSnapshot roomSnapshot = gameRoomService.getRoomSnapshot(getUserId(session));
+            if(roomSnapshot != null) {
+                try {
+                    // 如果玩家之前就在房间中，则通知房间
+                    roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIds(roomSnapshot.roomId()), getUserId(session), true, connectionResult.onlineVersion());
+
+                    // 告诉用户“重新加入房间成功”
+                    wsSession.sendToSessionId(session.getId(), new WsResponse(
+                            "ROOM_UPDATED",
+                            null,
+                            Map.of(
+                                    "roomId", roomSnapshot.roomId(),
+                                    "members", roomSnapshot.playerIds()
+                            )
+                    ));
+                } catch (IOException e) {
+                    log.error("发送消息失败", e);
+
+                    wsSession.closeSession(session.getId());
+                }
+            }
+        }
     }
 
     // 客户端发送一条文本消息后，Spring 会调用这个方法处理
@@ -143,6 +144,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         heartbeatService.clearTimeoutFuture(session.getId());
     }
 
+
     @Override
     public void afterConnectionClosed(
             WebSocketSession session,
@@ -153,65 +155,38 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 通知房间其他玩家有人掉线。
         // 但注意：不应把每一次网络断开都立即认定为玩家主动退出游戏。正式游戏通常还要支持重连宽限期
 
-        PlayerSnapshot playerSnapshot = playerService.getSnapshot(getUserId(session));
+        try {
+            PlayerSnapshot playerSnapshot = playerService.getSnapshot(getUserId(session));
 
-        log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", playerSnapshot.id(), session.getId(), status.getCode(), status.getReason());
+            log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", playerSnapshot.id(), session.getId(), status.getCode(), status.getReason());
 
-        if(status.getCode() == 1000) {
-            log.info("客户端「主动」断开连接");
-            boolean done = playerService.markOffline(playerSnapshot.id(), session.getId());
-            if(!done) return;
+            if(status.getCode() == 1000) {
+                log.info("客户端「主动」断开连接");
+                LeaveResult leaveResult = playerConnectionService.handleNormalDisconnect(session);
 
-            // 清除宽限期定时器
-            playerService.clearPlayerOfflineFuture(playerSnapshot.id());
-
-            // 在房间则移出玩家
-            if(gameRoomService.isPlayerInRoom(playerSnapshot.id())) {
-                roomCommandHandler.onDisconnected(session.getId(), playerSnapshot.id());
-            }
-
-            // 移除 player
-            playerService.removePlayer(playerSnapshot.id());
-        }
-        else  {
-            log.info("客户端「非主动」断开连接");
-            boolean done = playerService.markOffline(playerSnapshot.id(), session.getId());
-            if(!done) return;
-
-            if(gameRoomService.isPlayerInRoom(playerSnapshot.id())) {
-                // 如果玩家在房间中，则通知房间
-                roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIdsInRoom(session.getId()), playerSnapshot.id(), false);
-            }
-
-            // 开始宽限期定时器
-            log.info("⏰ 为用户 {} 开始宽限期定时器", playerSnapshot.id());
-            Instant offlineLimit = Instant.now().plusSeconds(60);
-            ScheduledFuture<?> offlineFuture = taskScheduler.schedule(()->{
-                log.info("⏰ 用户 {} 的宽限期定时器到了", playerSnapshot.id());
-                // 运行结束后，置为 null
-                playerService.setPlayerOfflineFuture(playerSnapshot.id(), null);
-
-                // 用户仍不在线
-                if(!playerService.getPlayerOnline(playerSnapshot.id())) {
-
-                    if(gameRoomService.isPlayerInRoom(playerSnapshot.id())) {
-                        // 如果用户达到重连宽限期，才把玩家移出房间
-                        log.info("🚪 player {} 被踢出房间 {}", playerSnapshot.id(), gameRoomService.getPlayerRoomId(playerSnapshot.id()));
-
-                        roomCommandHandler.onDisconnected(session.getId(), playerSnapshot.id());
-                    }
+                if(leaveResult != null) {
+                    roomCommandHandler.onDisconnected(leaveResult);
                 }
-            }, offlineLimit);
-            playerService.setPlayerOfflineFuture(playerSnapshot.id(), offlineFuture);
+            }
+            else  {
+                log.info("客户端「非主动」断开连接");
+                AbnormalDisconnectResult result = playerConnectionService.handleAbnormalDisconnect(session);
+                if(result != null) {
+                    // 如果玩家在房间中，则通知房间：玩家已离线
+                    roomCommandHandler.broadcastOnlineStatus(result.sessionIds(), getUserId(session), false, result.onlineVersion());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.error("afterConnectionClosed 出错", e);
+        } finally {
+            // 移除 session 的心跳定时器
+            heartbeatService.removeHeartbeat(session.getId());
+
+            // 移除服务端保存的 session
+            wsSession.remove(session.getId());
+
+            log.info("当前在线连接数 {}", wsSession.size());
         }
-
-        // 移除心跳定时器
-        heartbeatService.removeHeartbeat(session.getId());
-
-        // 移除服务端保存的 session
-        wsSession.remove(session.getId());
-
-        log.info("当前在线连接数 {}", wsSession.size());
     }
 
     @Override
@@ -228,5 +203,4 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             session.close(CloseStatus.SERVER_ERROR);
         }
     }
-
 }

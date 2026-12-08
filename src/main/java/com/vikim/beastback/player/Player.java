@@ -2,6 +2,8 @@ package com.vikim.beastback.player;
 
 import lombok.Getter;
 
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 
 public class Player {
@@ -13,7 +15,13 @@ public class Player {
 
     private boolean online;
 
+    private int onlineVersion;
+
     private ScheduledFuture<?> offlineFuture;
+
+    // 注册宽限期定时器时，设置 id
+    // 宽限期到期执行回调时，注册时的 id 比如等于当前 id 才允许执行回调
+    private String offlineFutureId;
 
     public Player(Long id, String sessionId) {
         this.id = id;
@@ -29,10 +37,8 @@ public class Player {
             offlineFuture.cancel(false);
             offlineFuture = null;
         }
-    }
 
-    public synchronized boolean isOnline() {
-        return online;
+        offlineFutureId = null;
     }
 
     public synchronized String getSessionId() {
@@ -43,43 +49,59 @@ public class Player {
         return offlineFuture;
     }
 
-    public synchronized void setOfflineFuture(ScheduledFuture<?> offlineFuture) {
+    public synchronized boolean setOfflineFuture(ScheduledFuture<?> offlineFuture, String id) {
+        if(offlineFuture != null) {
+            // 开启时
+            offlineFutureId = id;
+        }
+        else {
+            // 置为 null 时
+            if(!Objects.equals(id, offlineFutureId)) {
+                return false;
+            }
+        }
+
         this.offlineFuture = offlineFuture;
+
+        return true;
     }
 
-    public synchronized boolean reconnect(String sessionId){
-        boolean previousOnline = online;
+    public synchronized PlayerSnapshot reconnect(String sessionId){
+        PlayerSnapshot previous = getSnapshot();
 
         online = true;
         clearOfflineFuture();
         this.sessionId = sessionId;
+        this.onlineVersion++;
 
-        return previousOnline;
+        return previous;
     }
 
     public synchronized PlayerSnapshot getSnapshot() {
         return new PlayerSnapshot(
                 id,
                 sessionId,
-                online
+                online,
+                onlineVersion
         );
     }
 
-    public synchronized boolean markOffline(String sessionId){
+    public synchronized Integer markOffline(String sessionId){
         // 检查 sessionId
         if(!sessionId.equals(this.sessionId)) {
-            return false;
+            return null;
         }
 
-        // 如果已经离线了，则 return false
+        // 如果已经离线了，则 return null
         if(!online) {
-            return false;
+            return null;
         }
 
         // 更新 online 和 sessionId
         online = false;
         this.sessionId = null;
+        onlineVersion++;
 
-        return true;
+        return onlineVersion;
     }
 }

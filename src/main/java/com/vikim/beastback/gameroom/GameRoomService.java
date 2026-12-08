@@ -5,6 +5,7 @@ import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import com.vikim.beastback.common.UserAuthentication;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -14,14 +15,11 @@ import java.util.*;
 // 不负责 ws 消息的发送
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class GameRoomService {
 
     // roomId -> GameRoom
     private final Map<String, GameRoom> rooms =
-            new HashMap<>();
-
-    // sessionId -> roomId
-    private final Map<String, String> sessionToRoom =
             new HashMap<>();
 
     // playerId -> roomId
@@ -40,11 +38,12 @@ public class GameRoomService {
     // 创建房间
     public RoomSnapshot create(WebSocketSession session) {
         synchronized (lock) {
-            ensureNotInRoom(session.getId());
+            validateSessionId(session.getId(), getUserId(session));
+
+            ensureNotInRoom(getUserId(session));
 
             GameRoom gameRoom = new GameRoom(getUserId(session));
             rooms.put(gameRoom.getId(), gameRoom);
-            sessionToRoom.put(session.getId(), gameRoom.getId());
             playerIdToRoomId.put(getUserId(session), gameRoom.getId());
 
             return snapshot(gameRoom);
@@ -52,8 +51,8 @@ public class GameRoomService {
     }
 
     // 确保在 lock 中调用
-    private void ensureNotInRoom(String sessionId) {
-        if (sessionToRoom.containsKey(sessionId)) {
+    private void ensureNotInRoom(Long userId) {
+        if (playerIdToRoomId.containsKey(userId)) {
             throw new BusinessException(ErrorCode.ALREADY_IN_ROOM);
         }
     }
@@ -68,7 +67,9 @@ public class GameRoomService {
             String roomId) {
 
         synchronized (lock) {
-            ensureNotInRoom(session.getId());
+            validateSessionId(session.getId(), getUserId(session));
+
+            ensureNotInRoom(getUserId(session));
 
             if (roomId == null || roomId.isBlank()) {
                 throw new BusinessException(ErrorCode.INVALID_ROOM_ID);
@@ -81,7 +82,6 @@ public class GameRoomService {
             }
 
             gameRoom.join(getUserId(session));
-            sessionToRoom.put(session.getId(), roomId);
             playerIdToRoomId.put(getUserId(session), roomId);
 
             return snapshot(gameRoom);
@@ -91,18 +91,22 @@ public class GameRoomService {
     // 玩家主动离开房间
     public LeaveResult leave(WebSocketSession session) {
         synchronized (lock) {
-            if (!sessionToRoom.containsKey(session.getId())) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            if (!playerIdToRoomId.containsKey(getUserId(session))) {
                 throw new BusinessException(ErrorCode.NOT_IN_ROOM);
             }
 
-            return removeMember(session.getId(), getUserId(session));
+            return removeMember(getUserId(session));
         }
     }
 
-    private LeaveResult removeMember(String sessionId, Long userId) {
+    private LeaveResult removeMember(Long userId) {
         // 仅在已获得 lock 后调用
 
-        String roomId = sessionToRoom.remove(sessionId);
+        String roomId = getPlayerRoomId(userId);
+        log.info("🚪 remove 玩家 {} from 房间 {}", userId, roomId);
+
         GameRoom gameRoom = rooms.get(roomId);
         gameRoom.leave(userId);
         playerIdToRoomId.remove(userId);
@@ -117,8 +121,7 @@ public class GameRoomService {
         return new LeaveResult(gameRoom.getId(), remaining, Set.copyOf(getSessionIds(gameRoom.getId())));
     }
 
-    // 如果用户之前就在房间中，更新 sessionId
-    public RoomRecoveryResult recoverIfIsMember(Long userId, String sessionId) {
+    public RoomSnapshot getRoomSnapshot(Long userId) {
         synchronized (lock) {
             String roomId = playerIdToRoomId.get(userId);
 
@@ -127,23 +130,25 @@ public class GameRoomService {
                 return null;
             }
 
-            // 更新 sessionToRoom
-            sessionToRoom.put(sessionId, roomId);
-
             GameRoom room = rooms.get(roomId);
 
-            return new RoomRecoveryResult(room.getId(), room.getPlayerIds());
+            return snapshot(room);
         }
     }
 
-    // 断线时被动清理
-    public LeaveResult disconnect(String sessionId, Long userId) {
+    public LeaveResult disconnect(Long userId) {
         synchronized (lock) {
-            if (!sessionToRoom.containsKey(sessionId)) {
+            // 如果 player 不在房间，则 return
+            if (!playerIdToRoomId.containsKey(userId)) {
                 return null;
             }
 
-            return removeMember(sessionId, userId);
+            // 如果 player 此时的 sessionId 不为 null，则 return
+            if(playerService.getPlayerSessionId(userId) != null) {
+                return null;
+            }
+
+            return removeMember(userId);
         }
     }
 
@@ -157,36 +162,13 @@ public class GameRoomService {
         return room;
     }
 
-    private GameRoom getRoom(String sessionId) {
+    public void handleChatMsg(String sessionId, Long userId, RoomChatMsg msg){
         synchronized (lock) {
-            return rooms.get(sessionToRoom.get(sessionId));
-        }
-    }
+            validateSessionId(sessionId, userId);
 
-    // 查询某条连接属于哪个房间
-    public String getRoomId(String sessionId) {
-        synchronized (lock) {
-            return rooms.get(sessionToRoom.get(sessionId)).getId();
-        }
-    }
-
-    public Set<String> getSessionIdsInRoom(String sessionId) {
-        synchronized (lock) {
-            return getSessionIds(sessionToRoom.get(sessionId));
-        }
-    }
-
-    public void handleChatMsg(String sessionId, RoomChatMsg msg){
-        synchronized (lock) {
             // 存聊天消息
-            GameRoom gameRoom = getRoom(sessionId);
+            GameRoom gameRoom = getRoomById(getPlayerRoomId(userId));
             gameRoom.addChatMsg(msg);
-        }
-    }
-
-    public List<RoomChatMsg> getChatMsgList(String sessionId) {
-        synchronized (lock) {
-            return rooms.get(sessionToRoom.get(sessionId)).getChatMsgList();
         }
     }
 
@@ -219,9 +201,10 @@ public class GameRoomService {
         }
     }
 
-    public void removeSession(String sessionId) {
-        synchronized (lock) {
-            sessionToRoom.remove(sessionId);
+    public void validateSessionId(String sessionId, Long userId){
+        // 检查 session ?= player 当前的 sessionId
+        if(!Objects.equals(sessionId, playerService.getPlayerSessionId(userId))) {
+            throw new BusinessException(ErrorCode.INVALID_SESSION);
         }
     }
 }

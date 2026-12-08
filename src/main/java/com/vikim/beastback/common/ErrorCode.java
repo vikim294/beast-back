@@ -38,6 +38,12 @@ public enum ErrorCode {
             "无权访问该资源"
     ),
 
+    INVALID_SESSION(
+            41000,
+            HttpStatus.BAD_REQUEST,
+            "session 无效"
+    ),
+
     INVALID_ROOM_ID(
             41001,
             HttpStatus.BAD_REQUEST,

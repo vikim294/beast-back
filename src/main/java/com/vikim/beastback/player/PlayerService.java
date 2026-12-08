@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 @RequiredArgsConstructor
@@ -23,7 +24,7 @@ public class PlayerService {
     public ConnectionResult save(Long userId, String sessionId){
         // 这里 AtomicBoolean 主要是为了从 Lambda 内部 向外传递结果，并不是为了额外保护 ConcurrentHashMap
         AtomicBoolean existed = new AtomicBoolean(false);
-        AtomicBoolean previousOnline = new AtomicBoolean();
+        AtomicReference<PlayerSnapshot> previous = new AtomicReference<>();
 
         // compute() 会对指定 Key 的更新操作 提供原子性保证（不要先检查 players.containsKey() 再 put）
         players.compute(userId, (id, player) -> {
@@ -37,12 +38,16 @@ public class PlayerService {
 
             log.debug("player {} 之前就存在", player.getId());
 
-            previousOnline.set(player.reconnect(sessionId));
+            previous.set(player.reconnect(sessionId));
 
             return player;
         });
 
-        return new ConnectionResult(existed.get(), previousOnline.get());
+        return new ConnectionResult(
+                existed.get(),
+                previous.get() != null ? previous.get().sessionId() : null,
+                previous.get() != null ? previous.get().onlineVersion() + 1 : 0
+        );
     }
 
     public Player get(Long userId){
@@ -69,7 +74,7 @@ public class PlayerService {
         return player.getSnapshot();
     }
 
-    public boolean markOffline(Long userId, String sessionId) {
+    public Integer markOffline(Long userId, String sessionId) {
         Player player = getPlayer(userId);
         return player.markOffline(sessionId);
     }
@@ -83,18 +88,17 @@ public class PlayerService {
         player.clearOfflineFuture();
     }
 
-    public void setPlayerOfflineFuture(Long userId, ScheduledFuture<?> offlineFuture) {
+    public boolean setPlayerOfflineFuture(Long userId, ScheduledFuture<?> offlineFuture, String id) {
         Player player = getPlayer(userId);
-        player.setOfflineFuture(offlineFuture);
-    }
-
-    public boolean getPlayerOnline(Long userId) {
-        Player player = getPlayer(userId);
-        return player.isOnline();
+        return player.setOfflineFuture(offlineFuture, id);
     }
 
     public String getPlayerSessionId(Long userId) {
         Player player = getPlayer(userId);
         return player.getSessionId();
+    }
+
+    public boolean hasPlayer(Long userId){
+        return players.containsKey(userId);
     }
 }
