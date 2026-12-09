@@ -23,12 +23,14 @@ public class Heartbeat {
         this.timeoutFuture = timeoutFuture;
     }
 
-    public synchronized void clearTimeoutFuture() {
+    public synchronized void clearTimeoutFuture(String roundId) {
+        // 检查 roundId
+        if(!Objects.equals(roundId, this.roundId)) return;
+
         // 清除 5s 响应超时定时器
         if(timeoutFuture != null) {
             timeoutFuture.cancel(false);
             timeoutFuture = null;
-
         }
 
         timeoutCount = 0;
@@ -46,7 +48,10 @@ public class Heartbeat {
         }
 
         // 清除 5s 响应超时定时器
-        clearTimeoutFuture();
+        if(timeoutFuture != null) {
+            timeoutFuture.cancel(false);
+            timeoutFuture = null;
+        }
 
         timeoutCount = 0;
     }

@@ -21,8 +21,9 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.Map;
-import java.util.Set;
+import java.util.UUID;
 
 // 管理 websocket 连接的生命周期
 @Component
@@ -145,8 +146,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        // 清除响应超时定时器
-        heartbeatService.clearTimeoutFuture(session.getId());
+        // 检查收到的 pong 是否是 当时 ping 对应的 pong
+        ByteBuffer buffer = message.getPayload();
+
+        if (buffer.remaining() == 16) {
+            long high = buffer.getLong();
+            long low = buffer.getLong();
+            String roundId = new UUID(high, low).toString();
+
+            // 清除响应超时定时器
+            heartbeatService.clearTimeoutFuture(session.getId(), roundId);
+        }
     }
 
 

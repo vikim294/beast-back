@@ -10,7 +10,9 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 // ws 连接管理
@@ -77,7 +79,7 @@ public class WsSession {
         };
     }
 
-    public void sendPingToSessionId(String sessionId) throws IOException {
+    public void sendPingToSessionId(String sessionId, String roundId) throws IOException {
         WebSocketSession target =
                 sessions.get(sessionId);
 
@@ -85,7 +87,17 @@ public class WsSession {
             return;
         }
 
-        target.sendMessage(new PingMessage());
+        UUID uuid = UUID.fromString(roundId);
+
+        // UUID 是 128 位，刚好 16 字节
+        ByteBuffer payload = ByteBuffer.allocate(16);
+        payload.putLong(uuid.getMostSignificantBits());  // 高 64 位
+        payload.putLong(uuid.getLeastSignificantBits()); // 低 64 位
+        payload.flip(); // 切换到读模式
+
+        PingMessage ping = new PingMessage(payload);
+
+        target.sendMessage(ping);
     }
 
     public void closeSession(String sessionId) throws IOException {

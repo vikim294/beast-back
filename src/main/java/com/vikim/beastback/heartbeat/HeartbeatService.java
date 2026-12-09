@@ -71,7 +71,7 @@ public class HeartbeatService {
 
                     try {
                         // --- 再发送 PING，避免在发送 PING 后 开启超时定时器之前 收到 PONG，但超时定时器已被开启
-                        wsSession.sendPingToSessionId(sessionId);
+                        wsSession.sendPingToSessionId(sessionId, roundId);
                     } catch (IOException e) {
                         log.error("服务端发送 PING 到 session {} 失败", sessionId, e);
 
@@ -84,10 +84,10 @@ public class HeartbeatService {
         heartbeat.setPingFuture(pingFuture);
     }
 
-    public void clearTimeoutFuture(String sessionId){
+    public void clearTimeoutFuture(String sessionId, String roundId){
         Heartbeat heartbeat = sessionToHeartbeatMap.get(sessionId);
         if(heartbeat == null) return;
-        heartbeat.clearTimeoutFuture();
+        heartbeat.clearTimeoutFuture(roundId);
     }
 
     private void closeSession(String sessionId){

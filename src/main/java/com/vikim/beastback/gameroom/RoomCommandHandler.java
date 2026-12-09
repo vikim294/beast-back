@@ -76,12 +76,12 @@ public class RoomCommandHandler {
                     );
 
                     // 保存 msg 到 room
-                    gameRoomService.handleChatMsg(session.getId(), getUserId(session), msg);
+                    Set<String> sessionIds = gameRoomService.handleChatMsg(session.getId(), getUserId(session), msg);
 
                     ack(session, request.requestId(), null);
 
                     // 房间广播聊天消息
-                    broadcastChatMsg(gameRoomService.getSessionIds(gameRoomService.getPlayerRoomId(getUserId(session))), msg);
+                    broadcastChatMsg(sessionIds, msg);
                 }
             }
         } catch (BusinessException e) {

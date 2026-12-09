@@ -162,13 +162,15 @@ public class GameRoomService {
         return room;
     }
 
-    public void handleChatMsg(String sessionId, Long userId, RoomChatMsg msg){
+    public Set<String> handleChatMsg(String sessionId, Long userId, RoomChatMsg msg){
         synchronized (lock) {
             validateSessionId(sessionId, userId);
 
             // 存聊天消息
             GameRoom gameRoom = getRoomById(getPlayerRoomId(userId));
             gameRoom.addChatMsg(msg);
+
+            return getSessionIds(gameRoom.getId());
         }
     }
 
