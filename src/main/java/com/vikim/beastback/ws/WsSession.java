@@ -111,6 +111,19 @@ public class WsSession {
         target.close(CloseStatus.SESSION_NOT_RELIABLE);
     }
 
+    public void logSessionOut(String sessionId) throws IOException {
+        WebSocketSession target =
+                sessions.get(sessionId);
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        CloseStatus closeStatus = new CloseStatus(4001, "logout");
+
+        target.close(closeStatus);
+    }
+
     public boolean isSessionOpen(String sessionId) {
         if(sessions.get(sessionId) == null) return false;
 

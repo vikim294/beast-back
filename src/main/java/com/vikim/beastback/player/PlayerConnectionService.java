@@ -40,18 +40,18 @@ public class PlayerConnectionService {
         }
     }
 
-    public RoomSnapshot handleNormalDisconnect(WebSocketSession session) {
+    public RoomSnapshot handleNormalDisconnect(Long userId, String sessionId) {
         synchronized (lock) {
-            Integer onlineVersion = playerService.markOffline(getUserId(session), session.getId());
+            Integer onlineVersion = playerService.markOffline(userId, sessionId);
             if(onlineVersion != null) {
                 // 清除宽限期定时器
-                playerService.clearPlayerOfflineFuture(getUserId(session));
+                playerService.clearPlayerOfflineFuture(userId);
 
                 // 把玩家移出房间
-                RoomSnapshot leaveResult = gameRoomService.disconnect(getUserId(session));
+                RoomSnapshot leaveResult = gameRoomService.disconnect(userId);
 
                 // 移除 player
-                playerService.removePlayer(getUserId(session));
+                playerService.removePlayer(userId);
 
                 return leaveResult;
             }

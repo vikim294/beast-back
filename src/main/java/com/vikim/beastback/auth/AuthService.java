@@ -2,10 +2,13 @@ package com.vikim.beastback.auth;
 
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
+import com.vikim.beastback.player.PlayerService;
+import com.vikim.beastback.ws.WsSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Optional;
 
@@ -17,6 +20,8 @@ public class AuthService {
     private final AuthMapper authMapper;
     private final JwtService jwtService;
     private final VerificationCodeService verificationCodeService;
+    private final PlayerService playerService;
+    private final WsSession wsSession;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -67,6 +72,18 @@ public class AuthService {
             // 然后登录
             // 签发 jwt 并返回
             return jwtService.generateAccessToken(param.getId());
+        }
+    }
+
+    public void logout(Long userId) {
+        // 找到用户的 sessionId
+        String sessionId = playerService.getPlayerSessionId(userId);
+
+        try {
+            // close session
+            wsSession.logSessionOut(sessionId);
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.LOGOUT_ERROR);
         }
     }
 }

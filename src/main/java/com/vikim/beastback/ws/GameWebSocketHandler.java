@@ -22,6 +22,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 // 管理 websocket 连接的生命周期
@@ -158,7 +159,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-
     @Override
     public void afterConnectionClosed(
             WebSocketSession session,
@@ -174,17 +174,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
             log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", playerSnapshot.id(), session.getId(), status.getCode(), status.getReason());
 
-            // todo 换成“玩家主动退出登录”，而不是状态码为 1000 就等于玩家主动断开
-            if(status.getCode() == 1000) {
-                log.info("客户端「主动」断开连接");
-                RoomSnapshot leaveResult = playerConnectionService.handleNormalDisconnect(session);
+            if(Objects.equals(4001, status.getCode())) {
+                log.info("客户端「退出登录」");
+                RoomSnapshot leaveResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());
 
                 if(leaveResult != null) {
                     roomCommandHandler.onDisconnected(leaveResult);
                 }
             }
-            else  {
-                log.info("客户端「非主动」断开连接");
+            else {
+                log.info("客户端「断开连接」");
                 AbnormalDisconnectResult result = playerConnectionService.handleAbnormalDisconnect(session);
                 if(result != null) {
                     // 如果玩家在房间中，则通知房间：玩家已离线

@@ -116,6 +116,12 @@ public enum ErrorCode {
             HttpStatus.INTERNAL_SERVER_ERROR,
             "服务器内部错误"
     ),
+
+    LOGOUT_ERROR(
+            50001,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "退出登录失败"
+    ),
     ;
 
     private final int code;
