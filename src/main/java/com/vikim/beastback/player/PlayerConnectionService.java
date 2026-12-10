@@ -2,8 +2,8 @@ package com.vikim.beastback.player;
 
 import com.vikim.beastback.common.UserAuthentication;
 import com.vikim.beastback.gameroom.GameRoomService;
-import com.vikim.beastback.gameroom.LeaveResult;
 import com.vikim.beastback.gameroom.RoomCommandHandler;
+import com.vikim.beastback.gameroom.RoomSnapshot;
 import com.vikim.beastback.ws.AbnormalDisconnectResult;
 import com.vikim.beastback.ws.ConnectionResult;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +40,7 @@ public class PlayerConnectionService {
         }
     }
 
-    public LeaveResult handleNormalDisconnect(WebSocketSession session) {
+    public RoomSnapshot handleNormalDisconnect(WebSocketSession session) {
         synchronized (lock) {
             Integer onlineVersion = playerService.markOffline(getUserId(session), session.getId());
             if(onlineVersion != null) {
@@ -48,7 +48,7 @@ public class PlayerConnectionService {
                 playerService.clearPlayerOfflineFuture(getUserId(session));
 
                 // 把玩家移出房间
-                LeaveResult leaveResult = gameRoomService.disconnect(getUserId(session));
+                RoomSnapshot leaveResult = gameRoomService.disconnect(getUserId(session));
 
                 // 移除 player
                 playerService.removePlayer(getUserId(session));
@@ -72,7 +72,7 @@ public class PlayerConnectionService {
                 Instant offlineLimit = Instant.now().plusSeconds(60);
                 ScheduledFuture<?> offlineFuture = taskScheduler.schedule(()->{
                     // 宽限期定时器到了
-                    LeaveResult leaveResult = handleOfflineFutureReach(session, id);
+                    RoomSnapshot leaveResult = handleOfflineFutureReach(session, id);
                     if(leaveResult != null) {
                         roomCommandHandler.onDisconnected(leaveResult);
                     }
@@ -90,9 +90,9 @@ public class PlayerConnectionService {
         }
     }
 
-    private LeaveResult handleOfflineFutureReach(WebSocketSession session, String id) {
+    private RoomSnapshot handleOfflineFutureReach(WebSocketSession session, String id) {
         synchronized (lock) {
-            LeaveResult leaveResult = null;
+            RoomSnapshot leaveResult = null;
 
             if(playerService.hasPlayer(getUserId(session))) {
                 // 运行结束后，置为 null

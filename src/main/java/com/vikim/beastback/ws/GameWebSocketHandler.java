@@ -2,7 +2,6 @@ package com.vikim.beastback.ws;
 
 import com.vikim.beastback.common.UserAuthentication;
 import com.vikim.beastback.gameroom.GameRoomService;
-import com.vikim.beastback.gameroom.LeaveResult;
 import com.vikim.beastback.gameroom.RoomCommandHandler;
 import com.vikim.beastback.gameroom.RoomSnapshot;
 import com.vikim.beastback.heartbeat.HeartbeatService;
@@ -95,7 +94,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                             null,
                             Map.of(
                                     "roomId", roomSnapshot.roomId(),
-                                    "members", roomSnapshot.playerIds()
+                                    "members", roomSnapshot.players()
                             )
                     ));
                 } catch (IOException e) {
@@ -178,7 +177,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             // todo 换成“玩家主动退出登录”，而不是状态码为 1000 就等于玩家主动断开
             if(status.getCode() == 1000) {
                 log.info("客户端「主动」断开连接");
-                LeaveResult leaveResult = playerConnectionService.handleNormalDisconnect(session);
+                RoomSnapshot leaveResult = playerConnectionService.handleNormalDisconnect(session);
 
                 if(leaveResult != null) {
                     roomCommandHandler.onDisconnected(leaveResult);

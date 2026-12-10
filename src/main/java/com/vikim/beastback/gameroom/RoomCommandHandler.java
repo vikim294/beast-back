@@ -1,6 +1,5 @@
 package com.vikim.beastback.gameroom;
 
-import com.vikim.beastback.player.PlayerService;
 import com.vikim.beastback.ws.WsRequest;
 import com.vikim.beastback.ws.WsResponse;
 import com.vikim.beastback.ws.WsSession;
@@ -37,7 +36,14 @@ public class RoomCommandHandler {
                 case "CREATE_ROOM" -> {
                     RoomSnapshot room = gameRoomService.create(session);
 
-                    ack(session, request.requestId(), Map.of("roomId", room.roomId()));
+                    ack(
+                            session,
+                            request.requestId(),
+                            Map.of(
+                                    "roomId", room.roomId(),
+                                    "members", room.players()
+                            )
+                    );
 
                     notifyRoom(room);
                 }
@@ -45,19 +51,24 @@ public class RoomCommandHandler {
                 case "JOIN_ROOM" -> {
                     RoomSnapshot room = gameRoomService.join(session, getRoomId(request));
 
-                    ack(session, request.requestId(), Map.of(
-                            "roomId", room.roomId()
-                    ));
+                    ack(
+                            session,
+                            request.requestId(),
+                            Map.of(
+                                    "roomId", room.roomId(),
+                                    "members", room.players()
+                            )
+                    );
 
                     notifyRoom(room);
                 }
 
                 case "LEAVE_ROOM" -> {
-                    LeaveResult room = gameRoomService.leave(session);
+                    RoomSnapshot room = gameRoomService.leave(session);
 
                     ack(session, request.requestId(), Map.of("left", true));
 
-                    notifyRemaining(room);
+                    notifyRoom(room);
                 }
 
                 case "ROOM_CHAT_MSG" -> {
@@ -119,20 +130,9 @@ public class RoomCommandHandler {
                null,
                Map.of(
                        "roomId", room.roomId(),
-                       "members", room.playerIds()
+                       "members", room.players()
                )
        ));
-    }
-
-    private void notifyRemaining(LeaveResult room) {
-        broadcast(room.sessionIds(), new WsResponse(
-                "ROOM_UPDATED",
-                null,
-                Map.of(
-                        "roomId", room.roomId(),
-                        "members", room.playerIds()
-                )
-        ));
     }
 
     private void broadcastChatMsg(Set<String> sessionIds, RoomChatMsg msg) {
@@ -180,9 +180,9 @@ public class RoomCommandHandler {
         }
     }
 
-    public void onDisconnected(LeaveResult leaveResult) {
+    public void onDisconnected(RoomSnapshot leaveResult) {
         if (leaveResult != null) {
-            notifyRemaining(leaveResult);
+            notifyRoom(leaveResult);
         }
     }
 }

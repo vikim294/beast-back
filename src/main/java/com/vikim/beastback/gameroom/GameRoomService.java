@@ -4,6 +4,7 @@ import com.vikim.beastback.player.PlayerService;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import com.vikim.beastback.common.UserAuthentication;
+import com.vikim.beastback.player.PlayerSnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -58,7 +59,7 @@ public class GameRoomService {
     }
 
     private RoomSnapshot snapshot(GameRoom gameRoom) {
-        return new RoomSnapshot(gameRoom.getId(), gameRoom.getPlayerIds(), getSessionIds(gameRoom.getId()), gameRoom.getChatMsgList());
+        return new RoomSnapshot(gameRoom.getId(), getMembers(gameRoom.getId()), getSessionIds(gameRoom.getId()));
     }
 
     // 加入房间
@@ -89,7 +90,7 @@ public class GameRoomService {
     }
 
     // 玩家主动离开房间
-    public LeaveResult leave(WebSocketSession session) {
+    public RoomSnapshot leave(WebSocketSession session) {
         synchronized (lock) {
             validateSessionId(session.getId(), getUserId(session));
 
@@ -101,7 +102,7 @@ public class GameRoomService {
         }
     }
 
-    private LeaveResult removeMember(Long userId) {
+    private RoomSnapshot removeMember(Long userId) {
         // 仅在已获得 lock 后调用
 
         String roomId = getPlayerRoomId(userId);
@@ -115,10 +116,10 @@ public class GameRoomService {
 
         if (remaining.isEmpty()) {
             rooms.remove(roomId);
-            return new LeaveResult(gameRoom.getId(), Set.of(), Set.of());
+            return new RoomSnapshot(gameRoom.getId(), Set.of(), Set.of());
         }
 
-        return new LeaveResult(gameRoom.getId(), remaining, Set.copyOf(getSessionIds(gameRoom.getId())));
+        return new RoomSnapshot(gameRoom.getId(), getMembers(gameRoom.getId()), Set.copyOf(getSessionIds(gameRoom.getId())));
     }
 
     public RoomSnapshot getRoomSnapshot(Long userId) {
@@ -136,7 +137,7 @@ public class GameRoomService {
         }
     }
 
-    public LeaveResult disconnect(Long userId) {
+    public RoomSnapshot disconnect(Long userId) {
         synchronized (lock) {
             // 如果 player 不在房间，则 return
             if (!playerIdToRoomId.containsKey(userId)) {
@@ -200,6 +201,29 @@ public class GameRoomService {
             }
 
             return sessions;
+        }
+    }
+
+    public Set<RoomMember> getMembers(String roomId) {
+        synchronized (lock) {
+            GameRoom room = getRoomById(roomId);
+
+            Set<RoomMember> players = new HashSet<>();
+
+            for(Long userId : room.getPlayerIds()) {
+                PlayerSnapshot playerSnapshot = playerService.getSnapshot(userId);
+                if(playerSnapshot != null) {
+                    RoomMember roomMember = new RoomMember(
+                            playerSnapshot.id(),
+                            playerSnapshot.online(),
+                            playerSnapshot.onlineVersion()
+                    );
+
+                    players.add(roomMember);
+                }
+            }
+
+            return players;
         }
     }
 
