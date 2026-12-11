@@ -91,7 +91,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                     // 告诉用户“重新加入房间成功”
                     wsSession.sendToSessionId(session.getId(), new WsResponse(
-                            "ROOM_UPDATED",
+                            "BACK_TO_ROOM",
                             null,
                             Map.of(
                                     "roomId", roomSnapshot.roomId(),
