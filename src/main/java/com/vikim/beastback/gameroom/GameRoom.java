@@ -21,6 +21,7 @@ public class GameRoom {
     private GameState gameState;
 
     // chat msg requestId -> RoomChatMsg
+    // todo 如果重连时不需要回显房间消息的话，服务端没必要保存吧？
     private final LinkedHashMap<String, RoomChatMsg> chatMsgList = new LinkedHashMap<>();
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -130,7 +131,14 @@ public class GameRoom {
     }
 
     public GameStateSnapshot getGameStateSnapshot() {
+        if(gameState == null) return null;
+
         return gameState.snapshot();
+    }
+
+    public void terminateGame() {
+        playerIdToPrepared.clear();
+        gameState = null;
     }
 
 }

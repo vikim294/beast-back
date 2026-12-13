@@ -1,10 +1,7 @@
 package com.vikim.beastback.ws;
 
 import com.vikim.beastback.common.UserAuthentication;
-import com.vikim.beastback.gameroom.GameRoomService;
-import com.vikim.beastback.gameroom.RoomCommandHandler;
-import com.vikim.beastback.gameroom.RoomSnapshot;
-import com.vikim.beastback.gameroom.RoomState;
+import com.vikim.beastback.gameroom.*;
 import com.vikim.beastback.heartbeat.HeartbeatService;
 import com.vikim.beastback.player.Player;
 import com.vikim.beastback.player.PlayerConnectionService;
@@ -170,10 +167,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         try {
             if(Objects.equals(4001, status.getCode())) {
                 log.info("客户端「退出登录」");
-                RoomSnapshot leaveResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());
+                LeaveRoomResult leaveRoomResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());
 
-                if(leaveResult != null) {
-                    roomCommandHandler.onDisconnected(leaveResult);
+                if(leaveRoomResult != null) {
+                    roomCommandHandler.onDisconnected(leaveRoomResult);
                 }
             }
             else {

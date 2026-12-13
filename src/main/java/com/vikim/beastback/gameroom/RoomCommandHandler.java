@@ -64,11 +64,16 @@ public class RoomCommandHandler {
                 }
 
                 case "LEAVE_ROOM" -> {
-                    RoomSnapshot room = gameRoomService.leave(session);
+                    LeaveRoomResult leaveRoomResult = gameRoomService.leave(session);
 
                     ack(session, request.requestId(), Map.of("left", true));
 
-                    notifyRoom(room);
+                    notifyRoom(leaveRoomResult.room());
+
+                    if(leaveRoomResult.gameStarted()) {
+                        // 如果比赛已经开始，离开房间则比赛要终止、广播 GAME_OVER
+                        broadcastGameOver(leaveRoomResult.room().sessionIds());
+                    }
                 }
 
                 case "PLAYER_PREPARE", "PLAYER_CANCEL_PREPARE" -> {
@@ -197,9 +202,14 @@ public class RoomCommandHandler {
         }
     }
 
-    public void onDisconnected(RoomSnapshot leaveResult) {
-        if (leaveResult != null) {
-            notifyRoom(leaveResult);
+    public void onDisconnected(LeaveRoomResult leaveRoomResult) {
+        if (leaveRoomResult != null) {
+            notifyRoom(leaveRoomResult.room());
+
+            if(leaveRoomResult.gameStarted()) {
+                // 如果比赛已经开始，离开房间则比赛要终止、广播 GAME_OVER
+                broadcastGameOver(leaveRoomResult.room().sessionIds());
+            }
         }
     }
 
@@ -211,6 +221,16 @@ public class RoomCommandHandler {
                 "GAME_STATE",
                 null,
                 gameStateSnapshot
+        ));
+    }
+
+    private void broadcastGameOver(
+            Set<String> sessionIds
+    ) {
+        broadcast(sessionIds, new WsResponse(
+                "GAME_OVER",
+                null,
+                null
         ));
     }
 }

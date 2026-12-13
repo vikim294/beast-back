@@ -90,7 +90,7 @@ public class GameRoomService {
     }
 
     // 玩家主动离开房间
-    public RoomSnapshot leave(WebSocketSession session) {
+    public LeaveRoomResult leave(WebSocketSession session) {
         synchronized (lock) {
             validateSessionId(session.getId(), getUserId(session));
 
@@ -102,13 +102,22 @@ public class GameRoomService {
         }
     }
 
-    private RoomSnapshot removeMember(Long userId) {
+    private LeaveRoomResult removeMember(Long userId) {
         // 仅在已获得 lock 后调用
 
         String roomId = getPlayerRoomId(userId);
         log.info("🚪 remove 玩家 {} from 房间 {}", userId, roomId);
 
         GameRoom gameRoom = rooms.get(roomId);
+
+        // 如果比赛已经开始，离开房间则比赛要终止
+        boolean gameStarted = false;
+        GameStateSnapshot gameStateSnapshot = gameRoom.getGameStateSnapshot();
+        if(gameStateSnapshot != null && gameStateSnapshot.gameStarted()) {
+            gameStarted = true;
+            gameRoom.terminateGame();
+        }
+
         gameRoom.leave(userId);
         playerIdToRoomId.remove(userId);
 
@@ -116,10 +125,16 @@ public class GameRoomService {
 
         if (remaining.isEmpty()) {
             rooms.remove(roomId);
-            return new RoomSnapshot(gameRoom.getId(), List.of(), Set.of());
+            return new LeaveRoomResult(
+                    new RoomSnapshot(gameRoom.getId(), List.of(), Set.of()),
+                    gameStarted
+            );
         }
 
-        return new RoomSnapshot(gameRoom.getId(), getMembers(gameRoom.getId()), Set.copyOf(getSessionIds(gameRoom.getId())));
+        return new LeaveRoomResult(
+                new RoomSnapshot(gameRoom.getId(), getMembers(gameRoom.getId()), Set.copyOf(getSessionIds(gameRoom.getId()))),
+                gameStarted
+        );
     }
 
     public RoomState togglePlayerPrepared(WebSocketSession session, boolean prepared) {
@@ -175,7 +190,7 @@ public class GameRoomService {
         }
     }
 
-    public RoomSnapshot disconnect(Long userId) {
+    public LeaveRoomResult disconnect(Long userId) {
         synchronized (lock) {
             // 如果 player 不在房间，则 return
             if (!playerIdToRoomId.containsKey(userId)) {
