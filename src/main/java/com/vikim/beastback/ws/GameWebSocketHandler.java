@@ -4,11 +4,11 @@ import com.vikim.beastback.common.UserAuthentication;
 import com.vikim.beastback.gameroom.GameRoomService;
 import com.vikim.beastback.gameroom.RoomCommandHandler;
 import com.vikim.beastback.gameroom.RoomSnapshot;
+import com.vikim.beastback.gameroom.RoomState;
 import com.vikim.beastback.heartbeat.HeartbeatService;
 import com.vikim.beastback.player.Player;
 import com.vikim.beastback.player.PlayerConnectionService;
 import com.vikim.beastback.player.PlayerService;
-import com.vikim.beastback.player.PlayerSnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -83,20 +83,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             }
 
             // 如果用户之前就在房间中
-            RoomSnapshot roomSnapshot = gameRoomService.getRoomSnapshot(getUserId(session));
-            if(roomSnapshot != null) {
+            RoomState roomState = gameRoomService.getRoomState(session);
+            if(roomState != null) {
                 try {
                     // 如果玩家之前就在房间中，则通知房间
-                    roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIds(roomSnapshot.roomId()), getUserId(session), true, connectionResult.onlineVersion());
+                    roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIds(roomState.roomSnapshot().roomId()), getUserId(session), true, connectionResult.onlineVersion());
 
-                    // 告诉用户“重新加入房间成功”
+                    // 告诉用户 当前房间状态
                     wsSession.sendToSessionId(session.getId(), new WsResponse(
                             "BACK_TO_ROOM",
                             null,
-                            Map.of(
-                                    "roomId", roomSnapshot.roomId(),
-                                    "members", roomSnapshot.players()
-                            )
+                            roomState
                     ));
                 } catch (IOException e) {
                     log.error("发送消息失败", e);
@@ -168,12 +165,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 更新玩家在线状态。
         // 通知房间其他玩家有人掉线。
         // 但注意：不应把每一次网络断开都立即认定为玩家主动退出游戏。正式游戏通常还要支持重连宽限期
+        log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", getUserId(session), session.getId(), status.getCode(), status.getReason());
 
         try {
-            PlayerSnapshot playerSnapshot = playerService.getSnapshot(getUserId(session));
-
-            log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", playerSnapshot.id(), session.getId(), status.getCode(), status.getReason());
-
             if(Objects.equals(4001, status.getCode())) {
                 log.info("客户端「退出登录」");
                 RoomSnapshot leaveResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());

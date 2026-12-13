@@ -65,6 +65,7 @@ public class GameMessageRouter {
 
             // 房间相关消息，交给专门的房间 service 处理
             case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM",
+                 "PLAYER_PREPARE", "PLAYER_CANCEL_PREPARE",
                  "ROOM_CHAT_MSG" ->
                     roomCommandHandler.handle(session, request);
 

@@ -41,7 +41,7 @@ public class RoomCommandHandler {
                             request.requestId(),
                             Map.of(
                                     "roomId", room.roomId(),
-                                    "members", room.players()
+                                    "members", room.members()
                             )
                     );
 
@@ -56,7 +56,7 @@ public class RoomCommandHandler {
                             request.requestId(),
                             Map.of(
                                     "roomId", room.roomId(),
-                                    "members", room.players()
+                                    "members", room.members()
                             )
                     );
 
@@ -69,6 +69,23 @@ public class RoomCommandHandler {
                     ack(session, request.requestId(), Map.of("left", true));
 
                     notifyRoom(room);
+                }
+
+                case "PLAYER_PREPARE", "PLAYER_CANCEL_PREPARE" -> {
+                    boolean prepared = "PLAYER_PREPARE".equals(request.type());
+
+                    RoomState roomState = gameRoomService.togglePlayerPrepared(session, prepared);
+
+                    if(roomState.gameStateSnapshot() != null) {
+                        // 游戏开始，广播 GAME_STATE 消息
+                        broadcastGameState(
+                                roomState.roomSnapshot().sessionIds(),
+                                roomState.gameStateSnapshot()
+                        );
+                    } else {
+                        // 更新玩家的准备状态
+                        notifyRoom(roomState.roomSnapshot());
+                    }
                 }
 
                 case "ROOM_CHAT_MSG" -> {
@@ -130,7 +147,7 @@ public class RoomCommandHandler {
                null,
                Map.of(
                        "roomId", room.roomId(),
-                       "members", room.players()
+                       "members", room.members()
                )
        ));
     }
@@ -184,5 +201,16 @@ public class RoomCommandHandler {
         if (leaveResult != null) {
             notifyRoom(leaveResult);
         }
+    }
+
+    private void broadcastGameState(
+            Set<String> sessionIds,
+            GameStateSnapshot gameStateSnapshot
+    ) {
+        broadcast(sessionIds, new WsResponse(
+                "GAME_STATE",
+                null,
+                gameStateSnapshot
+        ));
     }
 }

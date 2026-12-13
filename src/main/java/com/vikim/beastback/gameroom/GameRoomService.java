@@ -94,7 +94,7 @@ public class GameRoomService {
         synchronized (lock) {
             validateSessionId(session.getId(), getUserId(session));
 
-            if (!playerIdToRoomId.containsKey(getUserId(session))) {
+            if (!isPlayerInRoom(getUserId(session))) {
                 throw new BusinessException(ErrorCode.NOT_IN_ROOM);
             }
 
@@ -116,15 +116,34 @@ public class GameRoomService {
 
         if (remaining.isEmpty()) {
             rooms.remove(roomId);
-            return new RoomSnapshot(gameRoom.getId(), Set.of(), Set.of());
+            return new RoomSnapshot(gameRoom.getId(), List.of(), Set.of());
         }
 
         return new RoomSnapshot(gameRoom.getId(), getMembers(gameRoom.getId()), Set.copyOf(getSessionIds(gameRoom.getId())));
     }
 
-    public RoomSnapshot getRoomSnapshot(Long userId) {
+    public RoomState togglePlayerPrepared(WebSocketSession session, boolean prepared) {
         synchronized (lock) {
-            String roomId = playerIdToRoomId.get(userId);
+            validateSessionId(session.getId(), getUserId(session));
+
+            GameRoom room = getRoomByPlayerId(getUserId(session));
+            room.togglePlayerPrepared(getUserId(session), prepared);
+
+            RoomSnapshot roomSnapshot = snapshot(room);
+            GameStateSnapshot gameStateSnapshot =  room.initGame();
+
+            return new RoomState(
+                    roomSnapshot,
+                    gameStateSnapshot
+            );
+        }
+    }
+
+    public RoomSnapshot getRoomSnapshot(WebSocketSession session) {
+        synchronized (lock) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            String roomId = playerIdToRoomId.get(getUserId(session));
 
             // 用户之前不在房间中
             if(roomId == null) {
@@ -134,6 +153,25 @@ public class GameRoomService {
             GameRoom room = rooms.get(roomId);
 
             return snapshot(room);
+        }
+    }
+
+    public RoomState getRoomState(WebSocketSession session) {
+        synchronized (lock) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            try {
+                GameRoom room = getRoomByPlayerId(getUserId(session));
+
+                return new RoomState(
+                        snapshot(room),
+                        room.getGameStateSnapshot()
+                );
+            } catch (BusinessException e) {
+                log.warn("getRoomState error", e);
+
+                return null;
+            }
         }
     }
 
@@ -183,7 +221,19 @@ public class GameRoomService {
 
     public String getPlayerRoomId(Long userId) {
         synchronized (lock) {
+            if(!playerIdToRoomId.containsKey(userId)) {
+                throw new BusinessException(ErrorCode.NOT_IN_ROOM);
+            }
+
             return playerIdToRoomId.get(userId);
+        }
+    }
+
+    public GameRoom getRoomByPlayerId(Long userId) {
+        synchronized (lock) {
+            String roomId = getPlayerRoomId(userId);
+
+            return getRoomById(roomId);
         }
     }
 
@@ -204,11 +254,11 @@ public class GameRoomService {
         }
     }
 
-    public Set<RoomMember> getMembers(String roomId) {
+    public List<RoomMember> getMembers(String roomId) {
         synchronized (lock) {
             GameRoom room = getRoomById(roomId);
 
-            Set<RoomMember> players = new HashSet<>();
+            List<RoomMember> players = new ArrayList<>();
 
             for(Long userId : room.getPlayerIds()) {
                 PlayerSnapshot playerSnapshot = playerService.getSnapshot(userId);
@@ -216,7 +266,8 @@ public class GameRoomService {
                     RoomMember roomMember = new RoomMember(
                             playerSnapshot.id(),
                             playerSnapshot.online(),
-                            playerSnapshot.onlineVersion()
+                            playerSnapshot.onlineVersion(),
+                            room.getPlayerPrepared(playerSnapshot.id())
                     );
 
                     players.add(roomMember);

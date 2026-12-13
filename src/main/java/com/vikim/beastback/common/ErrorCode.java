@@ -74,6 +74,18 @@ public enum ErrorCode {
             "当前不在房间中"
     ),
 
+    ROOM_MEMBERS_NOT_ENOUGH(
+            41006,
+            HttpStatus.CONFLICT,
+            "房间人数不足"
+    ),
+
+    ROOM_MEMBERS_NOT_ALL_PREPARED(
+            41007,
+            HttpStatus.CONFLICT,
+            "房间存在未准备成员"
+    ),
+
     DUPLICATE_ROOM_CHAT_MSG(
             42001,
             HttpStatus.CONFLICT,

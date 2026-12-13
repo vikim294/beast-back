@@ -26,7 +26,7 @@ public class PlayerService {
         AtomicBoolean existed = new AtomicBoolean(false);
         AtomicReference<PlayerSnapshot> previous = new AtomicReference<>();
 
-        // compute() 会对指定 Key 的更新操作 提供原子性保证（不要先检查 players.containsKey() 再 put）
+        // compute() 会对指定 Key 的更新操作 提供原子性保证（不要先检查 members.containsKey() 再 put）
         players.compute(userId, (id, player) -> {
             if(player == null) {
                 // 是新连接，创建 player

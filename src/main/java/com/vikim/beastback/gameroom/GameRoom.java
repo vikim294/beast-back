@@ -16,6 +16,10 @@ public class GameRoom {
     // userId 列表
     private final Set<Long> playerIds = new HashSet<>();
 
+    private final Map<Long, Boolean> playerIdToPrepared = new HashMap<>();
+
+    private GameState gameState;
+
     // chat msg requestId -> RoomChatMsg
     private final LinkedHashMap<String, RoomChatMsg> chatMsgList = new LinkedHashMap<>();
 
@@ -54,6 +58,25 @@ public class GameRoom {
         return Set.copyOf(playerIds);
     }
 
+    public void togglePlayerPrepared(Long playerId, boolean prepared) {
+        if(!playerIds.contains(playerId)) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+
+        playerIdToPrepared.put(playerId, prepared);
+    }
+
+    public boolean getPlayerPrepared(Long playerId) {
+        if(!playerIds.contains(playerId)) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+
+        Boolean prepared = playerIdToPrepared.get(playerId);
+        if(prepared == null) return false;
+
+        return prepared;
+    }
+
     public List<RoomChatMsg> getChatMsgList() {
         return List.copyOf(chatMsgList.values());
     }
@@ -74,6 +97,40 @@ public class GameRoom {
             iterator.next();
             iterator.remove();
         }
+    }
+
+    public boolean isAllPrepared(){
+        // 房间人数 = 2
+        if(playerIds.size() != 2) {
+            return false;
+        }
+
+        // 检查 2 人是否准备
+        for (Long id : playerIds) {
+            if (!Boolean.TRUE.equals(playerIdToPrepared.get(id))) {
+                return false; // 只要发现一个没准备（或状态缺失），直接返回 false
+            }
+        }
+
+        return true;
+    }
+
+    public GameStateSnapshot initGame() {
+        if(!isAllPrepared()) {
+            return null;
+        }
+
+        // todo 暂时先指定第一个 player 为先手
+        List<Long> playerIdList = playerIds.stream().toList();
+        Long currentPlayerId = playerIdList.getFirst();
+
+        gameState = new GameState(currentPlayerId);
+
+        return gameState.snapshot();
+    }
+
+    public GameStateSnapshot getGameStateSnapshot() {
+        return gameState.snapshot();
     }
 
 }
