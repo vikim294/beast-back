@@ -135,9 +135,51 @@ public enum ErrorCode {
     ),
 
     NOT_YOUR_CARD(
-            45002,
+            45003,
             HttpStatus.CONFLICT,
             "不是你的卡片"
+    ),
+
+    CANNOT_MOVE_COVER(
+            45004,
+            HttpStatus.CONFLICT,
+            "不能移动未翻开的卡片"
+    ),
+
+    POSITIONS_CONFLICT(
+            45005,
+            HttpStatus.CONFLICT,
+            "操作位置和目标位置不能相同"
+    ),
+
+    POSITIONS_OUT_OF_TABLE(
+            45006,
+            HttpStatus.CONFLICT,
+            "操作位置或目标位置超出棋盘"
+    ),
+
+    INVALID_TARGET_POSITION(
+            45007,
+            HttpStatus.CONFLICT,
+            "目标位置非法"
+    ),
+
+    TARGET_POSITION_NOT_EMPTY(
+            45008,
+            HttpStatus.CONFLICT,
+            "目标位置已有卡片"
+    ),
+
+    SOURCE_POSITION_IS_NULL(
+            45009,
+            HttpStatus.CONFLICT,
+            "源位置为 null"
+    ),
+
+    TARGET_POSITION_IS_COVER(
+            450010,
+            HttpStatus.CONFLICT,
+            "目标位置是 cover"
     ),
 
     INTERNAL_ERROR(

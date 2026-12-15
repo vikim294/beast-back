@@ -1,5 +1,6 @@
 package com.vikim.beastback.gameroom;
 
+import com.vikim.beastback.card.MoveCardMsg;
 import com.vikim.beastback.card.Position;
 import com.vikim.beastback.ws.WsRequest;
 import com.vikim.beastback.ws.WsResponse;
@@ -125,8 +126,22 @@ public class RoomCommandHandler {
                             Position.class
                     );
 
-
                     RoomState roomState = gameRoomService.revealCard(session, position);
+
+                    broadcastGameState(
+                            roomState.roomSnapshot().sessionIds(),
+                            roomState.gameStateSnapshot()
+                    );
+                }
+
+                case "MOVE_CARD" -> {
+                    // 解析请求消息
+                    MoveCardMsg moveCardMsg = objectMapper.treeToValue(
+                            request.data(),
+                            MoveCardMsg.class
+                    );
+
+                    RoomState roomState = gameRoomService.moveCard(session, moveCardMsg.sourcePosition(), moveCardMsg.targetPosition());
 
                     broadcastGameState(
                             roomState.roomSnapshot().sessionIds(),

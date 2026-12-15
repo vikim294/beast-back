@@ -172,6 +172,23 @@ public class GameRoomService {
         }
     }
 
+    public RoomState moveCard(WebSocketSession session, Position sourcePosition, Position targetPosition) {
+        synchronized (lock) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            GameRoom room = getRoomByPlayerId(getUserId(session));
+            room.moveCard(getUserId(session), sourcePosition, targetPosition);
+
+            RoomSnapshot roomSnapshot = snapshot(room);
+            GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
+
+            return new RoomState(
+                    roomSnapshot,
+                    gameStateSnapshot
+            );
+        }
+    }
+
     public RoomSnapshot getRoomSnapshot(WebSocketSession session) {
         synchronized (lock) {
             validateSessionId(session.getId(), getUserId(session));

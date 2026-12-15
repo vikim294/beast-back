@@ -161,13 +161,27 @@ public class GameState {
         card.reveal();
     }
 
+    public boolean isPositionOutOfTable(Position p) {
+        return p.x() < 0 || p.x() > 3 || p.y() < 0 || p.y() > 3;
+    }
+
     // todo 移动规则（棋盘内、上下左右、虎可飞）
+    // move or fight
     public void moveCard(
             Long playerId,
             Position sourcePosition,
             Position targetPosition
     ) {
-        // move or fight
+        // sourcePosition 和 targetPosition 必须是棋盘上的 16 个位子
+        if(isPositionOutOfTable(sourcePosition) || isPositionOutOfTable(targetPosition)) {
+            throw new BusinessException(ErrorCode.POSITIONS_OUT_OF_TABLE);
+        }
+
+        // 二者不能相同
+        if(sourcePosition.isSame(targetPosition)) {
+            throw new BusinessException(ErrorCode.POSITIONS_CONFLICT);
+        }
+
         Card sourceCard = getCardFromGameTableByPosition(sourcePosition);
 
         // 不能操作空位置
@@ -177,33 +191,50 @@ public class GameState {
 
         CardSnapshot sourceCardSnapshot = sourceCard.snapshot();
 
-        // 校验 playerId
-        if(Objects.equals(playerId, sourceCardSnapshot.playerId())) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        // 必须是已 revealed 才能操作
+        if(!sourceCardSnapshot.revealed()) {
+            throw new BusinessException(ErrorCode.CANNOT_MOVE_COVER);
+        }
+
+        // 校验卡片所属 playerId
+        if(!Objects.equals(playerId, sourceCardSnapshot.playerId())) {
+            throw new BusinessException(ErrorCode.NOT_YOUR_CARD);
+        }
+
+        // 到这里已经能保证位置在棋盘内 + 是不同的位置了
+
+        // 如果是 虎，则 targetPosition 可以是任一（空位置 or 已 revealed 的非自己的卡片）
+        // 如果不是虎，则 targetPosition 可以是 上下左右任一（空位置 or 已 revealed 的非自己的卡片）
+        if(!CardRole.Tiger.equals(sourceCardSnapshot.role())) {
+            // targetPosition 需要是 sourcePosition 上下左右任一位置
+            if(!sourcePosition.isAdjacent(targetPosition)) {
+                throw new BusinessException(ErrorCode.INVALID_TARGET_POSITION);
+            }
         }
 
         Card targetCard = getCardFromGameTableByPosition(targetPosition);
 
+        // 目标位置为空位置
         if(targetCard == null) {
-            // move to target
-
+            // move card to target
             updateGameTablePosition(targetPosition, sourceCard);
 
             // clear source position
             updateGameTablePosition(sourcePosition, null);
         }
+        // 目标位置不是空位置
         else {
             CardSnapshot targetCardSnapshot = targetCard.snapshot();
 
             // target card 如果未翻起
             if(!targetCardSnapshot.revealed()) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+                throw new BusinessException(ErrorCode.TARGET_POSITION_IS_COVER);
             }
 
             // target card 已翻起
             // 不能移动到自己的、已有 card 的位置
             if(Objects.equals(playerId, targetCardSnapshot.playerId())) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+                throw new BusinessException(ErrorCode.TARGET_POSITION_NOT_EMPTY);
             }
 
             // fight
@@ -213,7 +244,7 @@ public class GameState {
                 updateGameTablePosition(sourcePosition, null);
                 updateGameTablePosition(targetPosition, null);
             }
-            else if(result < 0) {
+            else if(result == 1) {
                 // 1 胜
                 updateGameTablePosition(sourcePosition, null);
                 updateGameTablePosition(targetPosition, sourceCard);

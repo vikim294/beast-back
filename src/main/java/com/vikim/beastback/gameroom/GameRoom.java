@@ -172,4 +172,22 @@ public class GameRoom {
 
         gameState.setVersion(gameState.getVersion() + 1);
     }
+
+    public void moveCard(Long playerId, Position sourcePosition, Position targetPosition) {
+        if(gameState == null) {
+            throw new RuntimeException("gameState is null");
+        }
+
+        // 校验当前行动的 playerId
+        Long currentPlayerId = gameState.getCurrentPlayerId();
+        if(!Objects.equals(playerId, currentPlayerId)) {
+            throw new BusinessException(ErrorCode.NOT_YOUR_TURN);
+        }
+
+        gameState.moveCard(playerId, sourcePosition, targetPosition);
+
+        computeNextPlayer();
+
+        gameState.setVersion(gameState.getVersion() + 1);
+    }
 }
