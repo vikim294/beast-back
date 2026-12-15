@@ -122,6 +122,23 @@ public enum ErrorCode {
             "player 不存在"
     ),
 
+    NOT_YOUR_TURN(
+            45001,
+            HttpStatus.CONFLICT,
+            "不是你的回合"
+    ),
+
+    NO_CARD_HERE(
+            45002,
+            HttpStatus.CONFLICT,
+            "该位置没有卡片"
+    ),
+
+    NOT_YOUR_CARD(
+            45002,
+            HttpStatus.CONFLICT,
+            "不是你的卡片"
+    ),
 
     INTERNAL_ERROR(
             50000,

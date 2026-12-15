@@ -1,5 +1,6 @@
 package com.vikim.beastback.gameroom;
 
+import com.vikim.beastback.card.Position;
 import com.vikim.beastback.player.PlayerService;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
@@ -146,6 +147,23 @@ public class GameRoomService {
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot =  room.initGame();
+
+            return new RoomState(
+                    roomSnapshot,
+                    gameStateSnapshot
+            );
+        }
+    }
+
+    public RoomState revealCard(WebSocketSession session, Position position) {
+        synchronized (lock) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            GameRoom room = getRoomByPlayerId(getUserId(session));
+            room.revealCard(getUserId(session), position);
+
+            RoomSnapshot roomSnapshot = snapshot(room);
+            GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
 
             return new RoomState(
                     roomSnapshot,

@@ -1,4 +1,5 @@
 package com.vikim.beastback.gameroom;
+import com.vikim.beastback.card.Position;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import lombok.Getter;
@@ -126,6 +127,7 @@ public class GameRoom {
         Long currentPlayerId = playerIdList.getFirst();
 
         gameState = new GameState(currentPlayerId);
+        gameState.initTable(getPlayerIds());
 
         return gameState.snapshot();
     }
@@ -141,4 +143,33 @@ public class GameRoom {
         gameState = null;
     }
 
+    private void computeNextPlayer() {
+        Long newCurrentPlayerId = null;
+
+        for(Long id: playerIds) {
+            if(!Objects.equals(gameState.getCurrentPlayerId(), id)) {
+                newCurrentPlayerId = id;
+            }
+        }
+
+        gameState.setCurrentPlayerId(newCurrentPlayerId);
+    }
+
+    public void revealCard(Long playerId, Position position) {
+        if(gameState == null) {
+            throw new RuntimeException("gameState is null");
+        }
+
+        // 校验当前行动的 playerId
+        Long currentPlayerId = gameState.getCurrentPlayerId();
+        if(!Objects.equals(playerId, currentPlayerId)) {
+            throw new BusinessException(ErrorCode.NOT_YOUR_TURN);
+        }
+
+        gameState.revealCard(position);
+
+        computeNextPlayer();
+
+        gameState.setVersion(gameState.getVersion() + 1);
+    }
 }
