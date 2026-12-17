@@ -8,9 +8,12 @@ import com.vikim.beastback.ws.WsSession;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import com.vikim.beastback.common.UserAuthentication;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -27,10 +30,7 @@ public class RoomCommandHandler {
     private final GameRoomService gameRoomService;
     private final WsSession wsSession;
     private final ObjectMapper objectMapper;
-
-    private Long getUserId(WebSocketSession session){
-        return UserAuthentication.getUserId(session.getPrincipal());
-    }
+    private final Validator validator;
 
     public void handle(WebSocketSession session, WsRequest request) throws IOException {
         try {
@@ -78,7 +78,7 @@ public class RoomCommandHandler {
                                 leaveRoomResult.roomSnapshot().sessionIds(),
                                 new GameOverMsg(
                                         leaveRoomResult.roomSnapshot(),
-                                        new GameResult(GameResultType.SETTLED, getUserId(session))
+                                        new GameResult(GameResultType.SETTLED, UserAuthentication.getUserIdByWsSession(session))
                                 )
                         );
                     }
@@ -102,22 +102,29 @@ public class RoomCommandHandler {
                 }
 
                 case "ROOM_CHAT_MSG" -> {
-                    // 所在 room
-                    String content = objectMapper.treeToValue(
-                            request.data(),
-                            String.class
-                    );
+                    Long userId = UserAuthentication.getUserIdByWsSession(session);
+
+                    // 直接检查 data 类型是否为 text，再用 asText 取字符串，
+                    // 而不是用 objectMapper.treeToValue + String.class，避免数字、布尔值被转换成聊天文本
+                    if (request.data() == null || !request.data().isTextual()) {
+                        throw new BusinessException(ErrorCode.INVALID_ROOM_CHAT_MSG);
+                    }
+
+                    String content = request.data().asText();
+                    if (content.length() > 1000) {
+                        throw new BusinessException(ErrorCode.ROOM_CHAT_MSG_TOO_LONG);
+                    }
 
                     // 构建 msg
                     RoomChatMsg msg = new RoomChatMsg(
                             request.requestId(),
-                            getUserId(session),
+                            userId,
                             content,
                             Instant.now()
                     );
 
                     // 保存 msg 到 room
-                    Set<String> sessionIds = gameRoomService.handleChatMsg(session.getId(), getUserId(session), msg);
+                    Set<String> sessionIds = gameRoomService.handleChatMsg(session.getId(), userId, msg);
 
                     ack(session, request.requestId(), null);
 
@@ -126,11 +133,27 @@ public class RoomCommandHandler {
                 }
 
                 case "REVEAL_CARD" -> {
-                    // 解析请求消息
-                    Position position = objectMapper.treeToValue(
-                            request.data(),
-                            Position.class
-                    );
+                    // Json 节点
+                    JsonNode data = request.data();
+
+                    if (data == null || !data.isObject()) {
+                        throw new BusinessException(ErrorCode.INVALID_REQUEST_DATA);
+                    }
+
+                    // 转换前，先分别检查 x、y 是否为整数
+                    checkPositionData(request.data());
+
+                    Position position;
+
+                    try {
+                        position = objectMapper.treeToValue(data, Position.class);
+                    } catch (JacksonException e) {
+                        throw new BusinessException(ErrorCode.INVALID_POSITION_DATA);
+                    }
+
+                    if (!validator.validate(position).isEmpty()) {
+                        throw new BusinessException(ErrorCode.INVALID_POSITION);
+                    }
 
                     RoomState roomState = gameRoomService.revealCard(session, position);
 
@@ -141,11 +164,30 @@ public class RoomCommandHandler {
                 }
 
                 case "MOVE_CARD" -> {
-                    // 解析请求消息
-                    MoveCardMsg moveCardMsg = objectMapper.treeToValue(
-                            request.data(),
-                            MoveCardMsg.class
-                    );
+                    if (request.data() == null || !request.data().isObject()) {
+                        throw new BusinessException(ErrorCode.INVALID_REQUEST_DATA);
+                    }
+
+                    // 转换前，先分别检查 x、y 是否为整数
+                    // path() 在字段缺失时返回 a "missing node" (node that returns true for isMissingNode)
+                    checkPositionData(request.data().path("sourcePosition"));
+                    checkPositionData(request.data().path("targetPosition"));
+
+                    MoveCardMsg moveCardMsg;
+
+                    try {
+                        // 解析请求消息
+                        moveCardMsg = objectMapper.treeToValue(
+                                request.data(),
+                                MoveCardMsg.class
+                        );
+                    } catch (JacksonException e) {
+                        throw new BusinessException(ErrorCode.INVALID_POSITION_DATA);
+                    }
+
+                    if (!validator.validate(moveCardMsg).isEmpty()) {
+                        throw new BusinessException(ErrorCode.INVALID_POSITION);
+                    }
 
                     RoomState roomState = gameRoomService.moveCard(session, moveCardMsg.sourcePosition(), moveCardMsg.targetPosition());
 
@@ -192,6 +234,13 @@ public class RoomCommandHandler {
                             "message", e.getErrorCode().getMessage()
                     )
             ));
+        }
+    }
+
+    // 1 能通过类型检查，1.0、1.9、"1"、null 和缺少字段都会被拒绝
+    private void checkPositionData(JsonNode data){
+        if (!data.path("x").isIntegralNumber() || !data.path("y").isIntegralNumber()) {
+            throw new BusinessException(ErrorCode.INVALID_POSITION_DATA);
         }
     }
 
@@ -242,17 +291,6 @@ public class RoomCommandHandler {
                 )
         ));
     }
-
-//    public void sendChatMsgList(String sessionId) throws IOException {
-//        wsSession.sendToSessionId(sessionId, new WsResponse(
-//                "ROOM_CHAT_MSG_LIST",
-//                null,
-//                Map.of(
-//                        "roomId", gameRoomService.getRoomId(sessionId),
-//                        "chatMsgList", gameRoomService.getChatMsgList(sessionId)
-//                )
-//        ));
-//    }
 
     private void broadcast(
             Set<String> sessionIds,

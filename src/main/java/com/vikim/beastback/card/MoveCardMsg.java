@@ -1,7 +1,9 @@
 package com.vikim.beastback.card;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+
 public record MoveCardMsg(
-        Position sourcePosition,
-        Position targetPosition
-) {
-}
+        @NotNull @Valid Position sourcePosition,
+        @NotNull @Valid Position targetPosition
+) {}

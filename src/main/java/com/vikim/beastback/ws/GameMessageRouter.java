@@ -61,8 +61,6 @@ public class GameMessageRouter {
                     )
             );
 
-            case "BROADCAST_MSG" -> handleBroadcast(session, request);
-
             // 房间相关消息，交给专门的房间 service 处理
             case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM",
                  "PLAYER_PREPARE", "PLAYER_CANCEL_PREPARE",
@@ -92,57 +90,4 @@ public class GameMessageRouter {
         ));
     }
 
-    private void handleFlip(WebSocketSession session, WsRequest request) throws IOException {
-        // 校验 data
-        if (request.data() == null
-                || !request.data().isObject()) {
-            error(session, request.requestId(),
-                    "INVALID_ARGUMENT",
-                    "data 必须是对象");
-            return;
-        }
-
-        // 解析 data
-        FlipCommand command;
-
-        try {
-            command = objectMapper.treeToValue(
-                    request.data(),
-                    FlipCommand.class
-            );
-        } catch (JacksonException e) {
-            error(session, request.requestId(),
-                    "INVALID_ARGUMENT",
-                    "翻牌参数格式错误");
-            return;
-        }
-
-        // 4. 执行 Bean Validation
-        if (!validator.validate(command).isEmpty()) {
-            error(session, request.requestId(),
-                    "INVALID_ARGUMENT",
-                    "翻牌参数不合法");
-            return;
-        }
-
-        // todo 当前并未真正执行翻牌操作！
-
-        // ack
-        wsSession.send(
-                session,
-                new WsResponse(
-                        "ACK",
-                        request.requestId(),
-                        Map.of("status", "VALIDATED_ONLY")
-                )
-        );
-    }
-
-    private void handleBroadcast(WebSocketSession session, WsRequest request) throws IOException {
-        wsSession.broadcast(new WsResponse(
-                "BROADCAST",
-                null,
-                "来自" + session.getId() + "的广播:" + request.data()
-        ));
-    }
 }

@@ -92,6 +92,18 @@ public enum ErrorCode {
             "聊天消息重复"
     ),
 
+    INVALID_ROOM_CHAT_MSG(
+            42002,
+            HttpStatus.BAD_REQUEST,
+            "聊天消息格式错误"
+    ),
+
+    ROOM_CHAT_MSG_TOO_LONG(
+            42003,
+            HttpStatus.CONTENT_TOO_LARGE,
+            "聊天消息过长"
+    ),
+
     ALREADY_SCHEDULED_HEARTBEAT(
             43001,
             HttpStatus.CONFLICT,
@@ -177,9 +189,27 @@ public enum ErrorCode {
     ),
 
     TARGET_POSITION_IS_COVER(
-            450010,
+            45010,
             HttpStatus.CONFLICT,
             "目标位置是 cover"
+    ),
+
+    INVALID_POSITION(
+            45011,
+            HttpStatus.BAD_REQUEST,
+            "位置非法"
+    ),
+
+    INVALID_POSITION_DATA(
+            45012,
+            HttpStatus.BAD_REQUEST,
+            "位置格式错误"
+    ),
+
+    INVALID_REQUEST_DATA(
+            45013,
+            HttpStatus.BAD_REQUEST,
+            "data 必须是对象"
     ),
 
     INTERNAL_ERROR(

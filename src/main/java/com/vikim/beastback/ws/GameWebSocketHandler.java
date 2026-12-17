@@ -36,16 +36,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final GameRoomService gameRoomService;
     private final PlayerConnectionService playerConnectionService;
 
-    private Long getUserId(WebSocketSession session){
-        return UserAuthentication.getUserId(session.getPrincipal());
-    }
-
     // todo 同一个账号不能多端登录（在登录流程中处理，不在 ws 处理）
     @Override
     public void afterConnectionEstablished(
             @NonNull WebSocketSession session) throws Exception {
 
-        log.info("🔗 与玩家 {} 建立连接 {}", getUserId(session), session.getId());
+        Long userId = UserAuthentication.getUserIdByWsSession(session);
+
+        log.info("🔗 与玩家 {} 建立连接 {}", userId, session.getId());
 
         // 保存该 ws 连接/会话
         wsSession.add(session);
@@ -65,7 +63,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         ConnectionResult connectionResult = playerConnectionService.handleUserConnect(session);
 
         // 为 session 开启心跳
-        heartbeatService.schedule(session.getId(), getUserId(session));
+        heartbeatService.schedule(session.getId(), userId);
 
         // 如果是重连连接
         if(connectionResult.exist()) {
@@ -84,7 +82,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             if(roomState != null) {
                 try {
                     // 如果玩家之前就在房间中，则通知房间
-                    roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIds(roomState.roomSnapshot().roomId()), getUserId(session), true, connectionResult.onlineVersion());
+                    roomCommandHandler.broadcastOnlineStatus(gameRoomService.getSessionIds(roomState.roomSnapshot().roomId()), userId, true, connectionResult.onlineVersion());
 
                     // 告诉用户 当前房间状态
                     wsSession.sendToSessionId(session.getId(), new WsResponse(
@@ -116,10 +114,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     // 心跳 PONG
     @Override
-    protected void handlePongMessage(
+    protected void handlePongMessage (
             WebSocketSession session,
             @NonNull PongMessage message) throws Exception {
-        log.info("💓 收到 PONG 来自玩家 {} 的连接 {}", UserAuthentication.getUserId(session.getPrincipal()), session.getId());
+        Long userId = UserAuthentication.getUserIdByWsSession(session);
+
+        log.info("💓 收到 PONG 来自玩家 {} 的连接 {}", userId, session.getId());
 
         // 响应定时器内收到 PONG
         // 清除响应超时定时器
@@ -135,7 +135,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         // 如果 session 与玩家的当前 session 不一样，则 return
-        Player player =  playerService.get(getUserId(session));
+        Player player =  playerService.get(userId);
         if(!session.getId().equals(player.getSessionId())) {
             return;
         }
@@ -162,15 +162,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 更新玩家在线状态。
         // 通知房间其他玩家有人掉线。
         // 但注意：不应把每一次网络断开都立即认定为玩家主动退出游戏。正式游戏通常还要支持重连宽限期
-        log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", getUserId(session), session.getId(), status.getCode(), status.getReason());
+        Long userId = UserAuthentication.getUserIdByWsSession(session);
+
+        log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", userId, session.getId(), status.getCode(), status.getReason());
 
         try {
             if(Objects.equals(4001, status.getCode())) {
                 log.info("客户端「退出登录」");
-                LeaveRoomResult leaveRoomResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());
+                LeaveRoomResult leaveRoomResult = playerConnectionService.handleNormalDisconnect(userId, session.getId());
 
                 if(leaveRoomResult != null) {
-                    roomCommandHandler.onDisconnected(leaveRoomResult, getUserId(session));
+                    roomCommandHandler.onDisconnected(leaveRoomResult, userId);
                 }
             }
             else {
@@ -178,7 +180,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 AbnormalDisconnectResult result = playerConnectionService.handleAbnormalDisconnect(session);
                 if(result != null) {
                     // 如果玩家在房间中，则通知房间：玩家已离线
-                    roomCommandHandler.broadcastOnlineStatus(result.sessionIds(), getUserId(session), false, result.onlineVersion());
+                    roomCommandHandler.broadcastOnlineStatus(result.sessionIds(), userId, false, result.onlineVersion());
                 }
             }
         } catch (RuntimeException e) {
@@ -202,7 +204,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // 例如网络发送异常、底层传输故障等。
         // 它不能代替上面的断开回调；这两个方法关注的事情不同，也不要假设每次断线都一定先经过错误回调。
 
-        log.info("[handleTransportError] user: {}, session: {}, msg: {}", getUserId(session), session.getId(), exception.getMessage());
+        log.info("[handleTransportError] user: {}, session: {}, msg: {}", UserAuthentication.getUserIdByWsSession(session), session.getId(), exception.getMessage());
 
         if (session.isOpen()) {
             session.close(CloseStatus.SERVER_ERROR);

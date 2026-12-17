@@ -29,14 +29,10 @@ public class PlayerConnectionService {
 
     private final Object lock = new Object();
 
-    private Long getUserId(WebSocketSession session){
-        return UserAuthentication.getUserId(session.getPrincipal());
-    }
-
     public ConnectionResult handleUserConnect(WebSocketSession session) {
         synchronized (lock) {
             // 保存该 player
-            return playerService.save(getUserId(session), session.getId());
+            return playerService.save(UserAuthentication.getUserIdByWsSession(session), session.getId());
         }
     }
 
@@ -62,9 +58,10 @@ public class PlayerConnectionService {
 
     public AbnormalDisconnectResult handleAbnormalDisconnect(WebSocketSession session) {
         synchronized (lock) {
-            Integer onlineVersion = playerService.markOffline(getUserId(session), session.getId());
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            Integer onlineVersion = playerService.markOffline(userId, session.getId());
             if(onlineVersion != null) {
-                log.info("⏰ 为用户 {} 开始宽限期定时器", getUserId(session));
+                log.info("⏰ 为用户 {} 开始宽限期定时器", userId);
 
                 // 宽限期定时器 id，用于到期时检查
                 String id = UUID.randomUUID().toString();
@@ -74,14 +71,14 @@ public class PlayerConnectionService {
                     // 宽限期定时器到了
                     LeaveRoomResult leaveResult = handleOfflineFutureReach(session, id);
                     if(leaveResult != null) {
-                        roomCommandHandler.onDisconnected(leaveResult, getUserId(session));
+                        roomCommandHandler.onDisconnected(leaveResult, userId);
                     }
                 }, offlineLimit);
-                playerService.setPlayerOfflineFuture(getUserId(session), offlineFuture, id);
+                playerService.setPlayerOfflineFuture(userId, offlineFuture, id);
 
-                if(gameRoomService.isPlayerInRoom(getUserId(session))) {
+                if(gameRoomService.isPlayerInRoom(userId)) {
                     // 如果玩家在房间中，则通知房间
-                    Set<String> sessionIds = gameRoomService.getSessionIds(gameRoomService.getPlayerRoomId(getUserId(session)));
+                    Set<String> sessionIds = gameRoomService.getSessionIds(gameRoomService.getPlayerRoomId(userId));
                     return new AbnormalDisconnectResult(sessionIds, onlineVersion);
                 }
             }
@@ -92,19 +89,20 @@ public class PlayerConnectionService {
 
     private LeaveRoomResult handleOfflineFutureReach(WebSocketSession session, String id) {
         synchronized (lock) {
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
             LeaveRoomResult leaveResult = null;
 
-            if(playerService.hasPlayer(getUserId(session))) {
+            if(playerService.hasPlayer(userId)) {
                 // 运行结束后，置为 null
-                boolean sameId = playerService.setPlayerOfflineFuture(getUserId(session), null, id);
+                boolean sameId = playerService.setPlayerOfflineFuture(userId, null, id);
                 if(sameId){
-                    log.info("⏰ 用户 {} 的宽限期定时器到了", getUserId(session));
+                    log.info("⏰ 用户 {} 的宽限期定时器到了", userId);
 
                     // 如果用户达到重连宽限期，才把玩家移出房间
-                    leaveResult = gameRoomService.disconnect(getUserId(session));
+                    leaveResult = gameRoomService.disconnect(userId);
 
                     // 移除 player
-                    playerService.removePlayer(getUserId(session));
+                    playerService.removePlayer(userId);
                 }
             }
 

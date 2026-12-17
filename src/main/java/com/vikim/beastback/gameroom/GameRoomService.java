@@ -33,20 +33,17 @@ public class GameRoomService {
 
     private final PlayerService playerService;
 
-    private Long getUserId(WebSocketSession session){
-        return UserAuthentication.getUserId(session.getPrincipal());
-    }
-
     // 创建房间
     public RoomSnapshot create(WebSocketSession session) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            ensureNotInRoom(getUserId(session));
+            ensureNotInRoom(userId);
 
-            GameRoom gameRoom = new GameRoom(getUserId(session));
+            GameRoom gameRoom = new GameRoom(userId);
             rooms.put(gameRoom.getId(), gameRoom);
-            playerIdToRoomId.put(getUserId(session), gameRoom.getId());
+            playerIdToRoomId.put(userId, gameRoom.getId());
 
             return snapshot(gameRoom);
         }
@@ -69,9 +66,10 @@ public class GameRoomService {
             String roomId) {
 
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            ensureNotInRoom(getUserId(session));
+            ensureNotInRoom(userId);
 
             if (roomId == null || roomId.isBlank()) {
                 throw new BusinessException(ErrorCode.INVALID_ROOM_ID);
@@ -83,8 +81,8 @@ public class GameRoomService {
                 throw new BusinessException(ErrorCode.ROOM_FULL);
             }
 
-            gameRoom.join(getUserId(session));
-            playerIdToRoomId.put(getUserId(session), roomId);
+            gameRoom.join(userId);
+            playerIdToRoomId.put(userId, roomId);
 
             return snapshot(gameRoom);
         }
@@ -93,13 +91,14 @@ public class GameRoomService {
     // 玩家主动离开房间
     public LeaveRoomResult leave(WebSocketSession session) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            if (!isPlayerInRoom(getUserId(session))) {
+            if (!isPlayerInRoom(userId)) {
                 throw new BusinessException(ErrorCode.NOT_IN_ROOM);
             }
 
-            return removeMember(getUserId(session));
+            return removeMember(userId);
         }
     }
 
@@ -140,10 +139,11 @@ public class GameRoomService {
 
     public RoomState togglePlayerPrepared(WebSocketSession session, boolean prepared) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            GameRoom room = getRoomByPlayerId(getUserId(session));
-            room.togglePlayerPrepared(getUserId(session), prepared);
+            GameRoom room = getRoomByPlayerId(userId);
+            room.togglePlayerPrepared(userId, prepared);
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot =  room.initGame();
@@ -158,10 +158,11 @@ public class GameRoomService {
 
     public RoomState revealCard(WebSocketSession session, Position position) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            GameRoom room = getRoomByPlayerId(getUserId(session));
-            room.revealCard(getUserId(session), position);
+            GameRoom room = getRoomByPlayerId(userId);
+            room.revealCard(userId, position);
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
@@ -176,10 +177,11 @@ public class GameRoomService {
 
     public RoomState moveCard(WebSocketSession session, Position sourcePosition, Position targetPosition) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            GameRoom room = getRoomByPlayerId(getUserId(session));
-            GameResult gameResult = room.moveCard(getUserId(session), sourcePosition, targetPosition);
+            GameRoom room = getRoomByPlayerId(userId);
+            GameResult gameResult = room.moveCard(userId, sourcePosition, targetPosition);
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
@@ -194,10 +196,11 @@ public class GameRoomService {
 
     public RoomState surrender(WebSocketSession session) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            GameRoom room = getRoomByPlayerId(getUserId(session));
-            GameResult gameResult = room.surrender(getUserId(session));
+            GameRoom room = getRoomByPlayerId(userId);
+            GameResult gameResult = room.surrender(userId);
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
@@ -212,9 +215,10 @@ public class GameRoomService {
 
     public RoomSnapshot getRoomSnapshot(WebSocketSession session) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
-            String roomId = playerIdToRoomId.get(getUserId(session));
+            String roomId = playerIdToRoomId.get(userId);
 
             // 用户之前不在房间中
             if(roomId == null) {
@@ -229,10 +233,11 @@ public class GameRoomService {
 
     public RoomState getRoomState(WebSocketSession session) {
         synchronized (lock) {
-            validateSessionId(session.getId(), getUserId(session));
+            Long userId = UserAuthentication.getUserIdByWsSession(session);
+            validateSessionId(session.getId(), userId);
 
             try {
-                GameRoom room = getRoomByPlayerId(getUserId(session));
+                GameRoom room = getRoomByPlayerId(userId);
 
                 return new RoomState(
                         snapshot(room),

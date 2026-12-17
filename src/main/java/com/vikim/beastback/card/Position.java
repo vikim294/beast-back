@@ -1,9 +1,17 @@
 package com.vikim.beastback.card;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
 import java.util.Objects;
 
 public record Position(
+        @Min(0)
+        @Max(3)
         int x,
+
+        @Min(0)
+        @Max(3)
         int y
 ) {
 
