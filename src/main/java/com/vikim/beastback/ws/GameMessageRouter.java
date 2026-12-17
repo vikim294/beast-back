@@ -67,7 +67,8 @@ public class GameMessageRouter {
             case "CREATE_ROOM", "JOIN_ROOM", "LEAVE_ROOM",
                  "PLAYER_PREPARE", "PLAYER_CANCEL_PREPARE",
                  "ROOM_CHAT_MSG",
-                 "REVEAL_CARD", "MOVE_CARD" ->
+                 "REVEAL_CARD", "MOVE_CARD",
+                 "SURRENDER" ->
                     roomCommandHandler.handle(session, request);
 
             default -> error(

@@ -12,6 +12,7 @@ public class Card {
     @Getter
     private boolean killed;
 
+    @Getter
     private Long playerId;
 
     public Card(

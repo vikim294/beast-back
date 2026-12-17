@@ -9,10 +9,7 @@ import com.vikim.beastback.common.ErrorCode;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class GameState {
@@ -165,12 +162,12 @@ public class GameState {
         return p.x() < 0 || p.x() > 3 || p.y() < 0 || p.y() > 3;
     }
 
-    // todo 移动规则（棋盘内、上下左右、虎可飞）
     // move or fight
-    public void moveCard(
+    public GameResult moveCard(
             Long playerId,
             Position sourcePosition,
-            Position targetPosition
+            Position targetPosition,
+            Set<Long> playerIds
     ) {
         // sourcePosition 和 targetPosition 必须是棋盘上的 16 个位子
         if(isPositionOutOfTable(sourcePosition) || isPositionOutOfTable(targetPosition)) {
@@ -221,6 +218,8 @@ public class GameState {
 
             // clear source position
             updateGameTablePosition(sourcePosition, null);
+
+            return new GameResult(GameResultType.PENDING, null);
         }
         // 目标位置不是空位置
         else {
@@ -243,16 +242,23 @@ public class GameState {
                 // 0 抵消
                 updateGameTablePosition(sourcePosition, null);
                 updateGameTablePosition(targetPosition, null);
+                sourceCard.markKilled();
+                targetCard.markKilled();
             }
             else if(result == 1) {
                 // 1 胜
                 updateGameTablePosition(sourcePosition, null);
                 updateGameTablePosition(targetPosition, sourceCard);
+                targetCard.markKilled();
             }
             else {
                 // -1 败
                 updateGameTablePosition(sourcePosition, null);
+                sourceCard.markKilled();
             }
+
+            // 输赢平局判定
+            return checkGameResult(playerIds);
         }
     }
 
@@ -279,5 +285,40 @@ public class GameState {
             return 1;
         }
         else return -1;
+    }
+
+    public GameResult checkGameResult(Set<Long> playerIds) {
+        Map<Long, Integer> playerIdToKilledNum = new HashMap<>();
+        for(Long id: playerIds) {
+            playerIdToKilledNum.put(id, 0);
+        }
+
+        // 检查 cards 的 killed
+        for(Card card: cards) {
+            if(card.isKilled()) {
+                playerIdToKilledNum.put(card.getPlayerId(), playerIdToKilledNum.get(card.getPlayerId()) + 1);
+            }
+        }
+
+        int totalKilledNum = 0;
+        for(Long id: playerIds) {
+            totalKilledNum += playerIdToKilledNum.get(id);
+        }
+
+        // 如果 killed num 为 16
+        if(totalKilledNum == 16) {
+            // 平局
+            return new GameResult(GameResultType.SAME, null);
+        }
+
+        for(Long id: playerIds) {
+            // 败者
+            if(playerIdToKilledNum.get(id) == 8) {
+                return new GameResult(GameResultType.SETTLED, id);
+            }
+        }
+
+        // 游戏未结束
+        return new GameResult(GameResultType.PENDING, null);
     }
 }

@@ -70,11 +70,17 @@ public class RoomCommandHandler {
 
                     ack(session, request.requestId(), Map.of("left", true));
 
-                    notifyRoom(leaveRoomResult.room());
+                    notifyRoom(leaveRoomResult.roomSnapshot());
 
                     if(leaveRoomResult.gameStarted()) {
                         // 如果比赛已经开始，离开房间则比赛要终止、广播 GAME_OVER
-                        broadcastGameOver(leaveRoomResult.room().sessionIds());
+                        broadcastGameOver(
+                                leaveRoomResult.roomSnapshot().sessionIds(),
+                                new GameOverMsg(
+                                        leaveRoomResult.roomSnapshot(),
+                                        new GameResult(GameResultType.SETTLED, getUserId(session))
+                                )
+                        );
                     }
                 }
 
@@ -143,10 +149,38 @@ public class RoomCommandHandler {
 
                     RoomState roomState = gameRoomService.moveCard(session, moveCardMsg.sourcePosition(), moveCardMsg.targetPosition());
 
-                    broadcastGameState(
-                            roomState.roomSnapshot().sessionIds(),
-                            roomState.gameStateSnapshot()
-                    );
+                    switch (roomState.gameResult().type()) {
+                        case PENDING -> {
+                            broadcastGameState(
+                                    roomState.roomSnapshot().sessionIds(),
+                                    roomState.gameStateSnapshot()
+                            );
+                        }
+
+                        case SAME, SETTLED -> {
+                            broadcastGameOver(
+                                    roomState.roomSnapshot().sessionIds(),
+                                    new GameOverMsg(
+                                            roomState.roomSnapshot(),
+                                            roomState.gameResult()
+                                    )
+                            );
+                        }
+                    }
+                }
+
+                case "SURRENDER" -> {
+                    RoomState roomState = gameRoomService.surrender(session);
+
+                    if(GameResultType.SETTLED.equals(roomState.gameResult().type())) {
+                        broadcastGameOver(
+                                roomState.roomSnapshot().sessionIds(),
+                                new GameOverMsg(
+                                        roomState.roomSnapshot(),
+                                        roomState.gameResult()
+                                )
+                        );
+                    }
                 }
             }
         } catch (BusinessException e) {
@@ -234,13 +268,19 @@ public class RoomCommandHandler {
         }
     }
 
-    public void onDisconnected(LeaveRoomResult leaveRoomResult) {
+    public void onDisconnected(LeaveRoomResult leaveRoomResult, Long playerId) {
         if (leaveRoomResult != null) {
-            notifyRoom(leaveRoomResult.room());
+            notifyRoom(leaveRoomResult.roomSnapshot());
 
             if(leaveRoomResult.gameStarted()) {
                 // 如果比赛已经开始，离开房间则比赛要终止、广播 GAME_OVER
-                broadcastGameOver(leaveRoomResult.room().sessionIds());
+                broadcastGameOver(
+                        leaveRoomResult.roomSnapshot().sessionIds(),
+                        new GameOverMsg(
+                                leaveRoomResult.roomSnapshot(),
+                                new GameResult(GameResultType.SETTLED, playerId)
+                        )
+                );
             }
         }
     }
@@ -257,12 +297,13 @@ public class RoomCommandHandler {
     }
 
     private void broadcastGameOver(
-            Set<String> sessionIds
+            Set<String> sessionIds,
+            GameOverMsg gameOverMsg
     ) {
         broadcast(sessionIds, new WsResponse(
                 "GAME_OVER",
                 null,
-                null
+                gameOverMsg
         ));
     }
 }

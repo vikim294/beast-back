@@ -170,7 +170,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 LeaveRoomResult leaveRoomResult = playerConnectionService.handleNormalDisconnect(getUserId(session), session.getId());
 
                 if(leaveRoomResult != null) {
-                    roomCommandHandler.onDisconnected(leaveRoomResult);
+                    roomCommandHandler.onDisconnected(leaveRoomResult, getUserId(session));
                 }
             }
             else {

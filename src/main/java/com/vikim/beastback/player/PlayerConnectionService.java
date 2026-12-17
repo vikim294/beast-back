@@ -74,7 +74,7 @@ public class PlayerConnectionService {
                     // 宽限期定时器到了
                     LeaveRoomResult leaveResult = handleOfflineFutureReach(session, id);
                     if(leaveResult != null) {
-                        roomCommandHandler.onDisconnected(leaveResult);
+                        roomCommandHandler.onDisconnected(leaveResult, getUserId(session));
                     }
                 }, offlineLimit);
                 playerService.setPlayerOfflineFuture(getUserId(session), offlineFuture, id);

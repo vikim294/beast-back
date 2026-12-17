@@ -150,7 +150,8 @@ public class GameRoomService {
 
             return new RoomState(
                     roomSnapshot,
-                    gameStateSnapshot
+                    gameStateSnapshot,
+                    null
             );
         }
     }
@@ -167,7 +168,8 @@ public class GameRoomService {
 
             return new RoomState(
                     roomSnapshot,
-                    gameStateSnapshot
+                    gameStateSnapshot,
+                    null
             );
         }
     }
@@ -177,14 +179,33 @@ public class GameRoomService {
             validateSessionId(session.getId(), getUserId(session));
 
             GameRoom room = getRoomByPlayerId(getUserId(session));
-            room.moveCard(getUserId(session), sourcePosition, targetPosition);
+            GameResult gameResult = room.moveCard(getUserId(session), sourcePosition, targetPosition);
 
             RoomSnapshot roomSnapshot = snapshot(room);
             GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
 
             return new RoomState(
                     roomSnapshot,
-                    gameStateSnapshot
+                    gameStateSnapshot,
+                    gameResult
+            );
+        }
+    }
+
+    public RoomState surrender(WebSocketSession session) {
+        synchronized (lock) {
+            validateSessionId(session.getId(), getUserId(session));
+
+            GameRoom room = getRoomByPlayerId(getUserId(session));
+            GameResult gameResult = room.surrender(getUserId(session));
+
+            RoomSnapshot roomSnapshot = snapshot(room);
+            GameStateSnapshot gameStateSnapshot = room.getGameStateSnapshot();
+
+            return new RoomState(
+                    roomSnapshot,
+                    gameStateSnapshot,
+                    gameResult
             );
         }
     }
@@ -215,7 +236,8 @@ public class GameRoomService {
 
                 return new RoomState(
                         snapshot(room),
-                        room.getGameStateSnapshot()
+                        room.getGameStateSnapshot(),
+                        null
                 );
             } catch (BusinessException e) {
                 log.warn("getRoomState error", e);

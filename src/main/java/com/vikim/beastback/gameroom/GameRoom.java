@@ -3,12 +3,10 @@ import com.vikim.beastback.card.Position;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 
 import java.security.SecureRandom;
 import java.util.*;
 
-@Slf4j
 public class GameRoom {
     // room id
     @Getter
@@ -173,7 +171,7 @@ public class GameRoom {
         gameState.setVersion(gameState.getVersion() + 1);
     }
 
-    public void moveCard(Long playerId, Position sourcePosition, Position targetPosition) {
+    public GameResult moveCard(Long playerId, Position sourcePosition, Position targetPosition) {
         if(gameState == null) {
             throw new RuntimeException("gameState is null");
         }
@@ -184,10 +182,39 @@ public class GameRoom {
             throw new BusinessException(ErrorCode.NOT_YOUR_TURN);
         }
 
-        gameState.moveCard(playerId, sourcePosition, targetPosition);
+        GameResult gameResult = gameState.moveCard(playerId, sourcePosition, targetPosition, playerIds);
 
-        computeNextPlayer();
+        switch (gameResult.type()) {
+            case PENDING -> {
+                computeNextPlayer();
+                gameState.setVersion(gameState.getVersion() + 1);
+            }
 
-        gameState.setVersion(gameState.getVersion() + 1);
+            case SAME, SETTLED -> {
+                terminateGame();
+            }
+        }
+
+        return gameResult;
     }
+
+    public GameResult surrender(Long playerId){
+        if(gameState == null) {
+            throw new RuntimeException("gameState is null");
+        }
+
+        // 校验当前行动的 playerId
+        Long currentPlayerId = gameState.getCurrentPlayerId();
+        if(!Objects.equals(playerId, currentPlayerId)) {
+            throw new BusinessException(ErrorCode.NOT_YOUR_TURN);
+        }
+
+        terminateGame();
+
+        return new GameResult(
+                GameResultType.SETTLED,
+                playerId
+        );
+    }
+
 }
