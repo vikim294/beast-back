@@ -1,9 +1,13 @@
 package com.vikim.beastback.player;
 
+import com.vikim.beastback.user.Gender;
+
 public record PlayerSnapshot(
     Long id,
     String sessionId,
     boolean online,
-    int onlineVersion
+    int onlineVersion,
+    String username,
+    Gender gender
 ) {
 }

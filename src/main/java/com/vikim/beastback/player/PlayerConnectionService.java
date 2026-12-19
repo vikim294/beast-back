@@ -4,6 +4,8 @@ import com.vikim.beastback.common.UserAuthentication;
 import com.vikim.beastback.gameroom.GameRoomService;
 import com.vikim.beastback.gameroom.LeaveRoomResult;
 import com.vikim.beastback.gameroom.RoomCommandHandler;
+import com.vikim.beastback.user.UserResponse;
+import com.vikim.beastback.user.UserService;
 import com.vikim.beastback.ws.AbnormalDisconnectResult;
 import com.vikim.beastback.ws.ConnectionResult;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import java.util.concurrent.ScheduledFuture;
 public class PlayerConnectionService {
 
     private final PlayerService playerService;
+    private final UserService userService;
     private final RoomCommandHandler roomCommandHandler;
     private final GameRoomService gameRoomService;
     private final TaskScheduler taskScheduler;
@@ -30,9 +33,10 @@ public class PlayerConnectionService {
     private final Object lock = new Object();
 
     public ConnectionResult handleUserConnect(WebSocketSession session) {
+        Long userId = UserAuthentication.getUserIdByWsSession(session);
+        UserResponse user = userService.getById(userId);
         synchronized (lock) {
-            // 保存该 player
-            return playerService.save(UserAuthentication.getUserIdByWsSession(session), session.getId());
+            return playerService.save(user, session.getId());
         }
     }
 

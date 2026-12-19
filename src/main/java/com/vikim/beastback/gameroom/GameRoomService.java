@@ -344,7 +344,9 @@ public class GameRoomService {
                             playerSnapshot.id(),
                             playerSnapshot.online(),
                             playerSnapshot.onlineVersion(),
-                            room.getPlayerPrepared(playerSnapshot.id())
+                            room.getPlayerPrepared(playerSnapshot.id()),
+                            playerSnapshot.username(),
+                            playerSnapshot.gender()
                     );
 
                     players.add(roomMember);

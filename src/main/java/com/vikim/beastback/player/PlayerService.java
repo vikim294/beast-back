@@ -3,6 +3,7 @@ package com.vikim.beastback.player;
 import com.vikim.beastback.ws.ConnectionResult;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
+import com.vikim.beastback.user.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,8 @@ public class PlayerService {
     // userId -> Player 列表
     private final Map<Long, Player> players = new ConcurrentHashMap<>();
 
-    public ConnectionResult save(Long userId, String sessionId){
+    public ConnectionResult save(UserResponse user, String sessionId){
+        Long userId = user.id();
         // 这里 AtomicBoolean 主要是为了从 Lambda 内部 向外传递结果，并不是为了额外保护 ConcurrentHashMap
         AtomicBoolean existed = new AtomicBoolean(false);
         AtomicReference<PlayerSnapshot> previous = new AtomicReference<>();
@@ -30,7 +32,7 @@ public class PlayerService {
         players.compute(userId, (id, player) -> {
             if(player == null) {
                 // 是新连接，创建 player
-                return new Player(userId, sessionId);
+                return new Player(userId, sessionId, user.username(), user.gender());
             }
 
             // 是重连连接
@@ -38,7 +40,7 @@ public class PlayerService {
 
             log.debug("player {} 之前就存在", player.getId());
 
-            previous.set(player.reconnect(sessionId));
+            previous.set(player.reconnect(sessionId, user.username(), user.gender()));
 
             return player;
         });

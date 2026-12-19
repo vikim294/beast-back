@@ -1,5 +1,6 @@
 package com.vikim.beastback.player;
 
+import com.vikim.beastback.user.Gender;
 import lombok.Getter;
 
 import java.util.Objects;
@@ -11,6 +12,8 @@ public class Player {
     @Getter
     private final Long id;
 
+    private String username;
+    private Gender gender;
     private String sessionId;
 
     private boolean online;
@@ -23,9 +26,11 @@ public class Player {
     // 宽限期到期执行回调时，注册时的 id 比如等于当前 id 才允许执行回调
     private String offlineFutureId;
 
-    public Player(Long id, String sessionId) {
+    public Player(Long id, String sessionId, String username, Gender gender) {
         this.id = id;
         this.sessionId = sessionId;
+        this.username = username;
+        this.gender = gender;
         this.online = true;
     }
 
@@ -66,7 +71,7 @@ public class Player {
         return true;
     }
 
-    public synchronized PlayerSnapshot reconnect(String sessionId){
+    public synchronized PlayerSnapshot reconnect(String sessionId, String username, Gender gender){
         PlayerSnapshot previous = getSnapshot();
 
         // 当前是离线才重连 更新状态
@@ -74,6 +79,8 @@ public class Player {
             online = true;
             clearOfflineFuture();
             this.sessionId = sessionId;
+            this.username = username;
+            this.gender = gender;
             this.onlineVersion++;
         }
 
@@ -85,7 +92,9 @@ public class Player {
                 id,
                 sessionId,
                 online,
-                onlineVersion
+                onlineVersion,
+                username,
+                gender
         );
     }
 
