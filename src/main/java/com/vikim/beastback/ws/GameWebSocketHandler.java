@@ -36,7 +36,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final GameRoomService gameRoomService;
     private final PlayerConnectionService playerConnectionService;
 
-    // todo 同一个账号不能多端登录（在登录流程中处理，不在 ws 处理）
     @Override
     public void afterConnectionEstablished(
             @NonNull WebSocketSession session) throws Exception {
@@ -50,23 +49,22 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         log.info("当前在线连接数 {}", wsSession.size());
 
-        // 响应客户端 sessionId
-        wsSession.send(session, new WsResponse(
-                "CONNECTED",
-                null,
-                Map.of(
-                        "sessionId", session.getId()
-                )
-        ));
-
         // 保存该 player
         ConnectionResult connectionResult = playerConnectionService.handleUserConnect(session);
 
-        // 为 session 开启心跳
-        heartbeatService.schedule(session.getId(), userId);
-
         // 如果是重连连接
         if(connectionResult.exist()) {
+            // 如果此时用户已经在线
+            if(connectionResult.previousOnline()) {
+                log.info("用户 {} 已经在线 {}", userId, session.getId());
+
+                // 关闭当前连接，保证用户只有一个会话在线
+                wsSession.preventSessionFromEstablishing(session.getId());
+                return;
+            }
+
+            // --- 如果用户此时是离线的，则继续重连流程
+
             // 关闭旧连接
             if(connectionResult.previousSessionId() != null) {
                 // 不应该因为旧连接关闭失败就让新连接初始化失败
@@ -76,6 +74,18 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     log.warn("关闭旧 session {} 失败", connectionResult.previousSessionId(), e);
                 }
             }
+
+            // 响应客户端 sessionId
+            wsSession.send(session, new WsResponse(
+                    "CONNECTED",
+                    null,
+                    Map.of(
+                            "sessionId", session.getId()
+                    )
+            ));
+
+            // 为 session 开启心跳
+            heartbeatService.schedule(session.getId(), userId);
 
             // 如果用户之前就在房间中
             RoomState roomState = gameRoomService.getRoomState(session);
@@ -96,6 +106,19 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     wsSession.closeSession(session.getId());
                 }
             }
+        }
+        else {
+            // 响应客户端 sessionId
+            wsSession.send(session, new WsResponse(
+                    "CONNECTED",
+                    null,
+                    Map.of(
+                            "sessionId", session.getId()
+                    )
+            ));
+
+            // 为 session 开启心跳
+            heartbeatService.schedule(session.getId(), userId);
         }
     }
 
@@ -167,7 +190,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         log.info("[afterConnectionClosed] user: {}, session: {}, code: {} reason: {}", userId, session.getId(), status.getCode(), status.getReason());
 
         try {
-            if(Objects.equals(4001, status.getCode())) {
+            if(wsSession.isRejectedSessionId(session.getId())) {
+                log.info("已在线账号「重复登录」");
+            }
+            else if(Objects.equals(4001, status.getCode())) {
                 log.info("客户端「退出登录」");
                 LeaveRoomResult leaveRoomResult = playerConnectionService.handleNormalDisconnect(userId, session.getId());
 

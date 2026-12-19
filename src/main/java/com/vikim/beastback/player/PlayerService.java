@@ -46,6 +46,7 @@ public class PlayerService {
         return new ConnectionResult(
                 existed.get(),
                 previous.get() != null ? previous.get().sessionId() : null,
+                previous.get() != null && previous.get().online(),
                 previous.get() != null ? previous.get().onlineVersion() + 1 : 0
         );
     }

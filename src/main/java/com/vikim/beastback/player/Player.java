@@ -69,10 +69,13 @@ public class Player {
     public synchronized PlayerSnapshot reconnect(String sessionId){
         PlayerSnapshot previous = getSnapshot();
 
-        online = true;
-        clearOfflineFuture();
-        this.sessionId = sessionId;
-        this.onlineVersion++;
+        // 当前是离线才重连 更新状态
+        if(!previous.online()) {
+            online = true;
+            clearOfflineFuture();
+            this.sessionId = sessionId;
+            this.onlineVersion++;
+        }
 
         return previous;
     }

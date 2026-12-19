@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,8 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class WsSession {
 
-    private final Map<String, WebSocketSession> sessions =
-            new ConcurrentHashMap<>();
+    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+
+    // 不同连接的建立和关闭回调 可能在不同线程执行，共享的 HashSet 没有同步保护，所以不能用 HashSet
+    private final Set<String> rejectedSessionIds = ConcurrentHashMap.newKeySet();
 
     private final ObjectMapper objectMapper;
 
@@ -109,6 +112,25 @@ public class WsSession {
         }
 
         target.close(CloseStatus.SESSION_NOT_RELIABLE);
+    }
+
+    public void preventSessionFromEstablishing(String sessionId) throws IOException {
+        WebSocketSession target =
+                sessions.get(sessionId);
+
+        if (target == null || !target.isOpen()) {
+            return;
+        }
+
+        rejectedSessionIds.add(sessionId);
+
+        CloseStatus closeStatus = new CloseStatus(4009, "ACCOUNT_ALREADY_ONLINE");
+
+        target.close(closeStatus);
+    }
+
+    public boolean isRejectedSessionId(String sessionId) {
+        return rejectedSessionIds.remove(sessionId);
     }
 
     public void logSessionOut(String sessionId) throws IOException {
