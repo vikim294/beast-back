@@ -1,32 +1,37 @@
 package com.vikim.beastback.user;
 
-import com.vikim.beastback.auth.AuthService;
-import com.vikim.beastback.auth.LoginRequest;
 import com.vikim.beastback.common.ApiResponse;
 import com.vikim.beastback.common.UserAuthentication;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
-
-import java.security.SecureRandom;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/user")
-@Slf4j
 @RequiredArgsConstructor
 public class UserController {
 
     private final UserService userService;
 
-    // 根据用户提供的手机号，发送验证码的接口
     @GetMapping
-    public ApiResponse<UserResponse> sendVerificationCode(
-        Authentication authentication
-    ){
+    public ApiResponse<UserResponse> getUser(Authentication authentication) {
         Long userId = UserAuthentication.getUserId(authentication);
 
         return ApiResponse.success("获取用户成功", userService.getById(userId));
+    }
+
+    @PutMapping
+    public ApiResponse<UserResponse> updateUser(
+            Authentication authentication,
+            @Valid @RequestBody UpdateUserRequest request
+    ) {
+        Long userId = UserAuthentication.getUserId(authentication);
+
+        return ApiResponse.success("更新用户成功", userService.updateProfile(userId, request));
     }
 }

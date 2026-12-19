@@ -5,6 +5,7 @@ import com.vikim.beastback.common.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneOffset;
 
@@ -21,7 +22,15 @@ public class UserService {
         return new UserResponse(
                 userRow.id(),
                 userRow.phoneNumber(),
+                userRow.username(),
+                userRow.gender(),
                 userRow.createdAt().toInstant(ZoneOffset.UTC)
         );
+    }
+
+    @Transactional
+    public UserResponse updateProfile(Long id, UpdateUserRequest request) {
+        userMapper.updateProfile(id, request);
+        return getById(id);
     }
 }

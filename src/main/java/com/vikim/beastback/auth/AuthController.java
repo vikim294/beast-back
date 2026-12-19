@@ -2,6 +2,7 @@ package com.vikim.beastback.auth;
 
 import com.vikim.beastback.common.ApiResponse;
 import com.vikim.beastback.common.UserAuthentication;
+import com.vikim.beastback.user.UserResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -46,14 +47,14 @@ public class AuthController {
 
     // （注册并）登录
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<Void>> login(
+    public ResponseEntity<ApiResponse<UserResponse>> login(
             @Valid @RequestBody LoginRequest request
     ){
-        String jwt = authService.login(request);
+        AuthService.LoginResult result = authService.login(request);
 
         // 把 JWT 放入 cookie
         ResponseCookie cookie = ResponseCookie
-                .from("access_token", jwt)
+                .from("access_token", result.accessToken())
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite("Lax")
@@ -64,7 +65,7 @@ public class AuthController {
         return ResponseEntity
                 .ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(ApiResponse.success("登录成功"));
+                .body(ApiResponse.success("登录成功", result.user()));
     }
 
     @PostMapping("/logout")

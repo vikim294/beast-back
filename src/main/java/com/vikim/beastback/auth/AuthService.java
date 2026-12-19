@@ -3,6 +3,8 @@ package com.vikim.beastback.auth;
 import com.vikim.beastback.common.BusinessException;
 import com.vikim.beastback.common.ErrorCode;
 import com.vikim.beastback.player.PlayerService;
+import com.vikim.beastback.user.UserResponse;
+import com.vikim.beastback.user.UserService;
 import com.vikim.beastback.ws.WsSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +12,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.security.SecureRandom;
-import java.util.Optional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -20,6 +21,7 @@ public class AuthService {
     private final AuthMapper authMapper;
     private final JwtService jwtService;
     private final VerificationCodeService verificationCodeService;
+    private final UserService userService;
     private final PlayerService playerService;
     private final WsSession wsSession;
 
@@ -47,32 +49,28 @@ public class AuthService {
         log.info("verificationCode: {} for {}", verificationCode, phoneNumber);
     }
 
-    public String login(LoginRequest request){
+    public LoginResult login(LoginRequest request) {
         // 原子 校验手机号 + 验证码，然后删除 redis
         verificationCodeService.checkLoginCode(request.phoneNumber(), request.verificationCode());
 
-        // 校验手机号是否已注册
-        Optional<Long> optionalUserId = authMapper.findByPhoneNumber(request.phoneNumber());
+        Long userId = authMapper.findByPhoneNumber(request.phoneNumber())
+                .orElseGet(() -> registerAccount(request.phoneNumber()));
+        UserResponse user = userService.getById(userId);
+        return new LoginResult(jwtService.generateAccessToken(userId), user);
+    }
 
-        // 已注册则直接登录
-        if(optionalUserId.isPresent()) {
-            // 签发 jwt 并返回
-            return jwtService.generateAccessToken(optionalUserId.get());
+    private Long registerAccount(String phoneNumber) {
+        RegisterAccountMapperParam param = new RegisterAccountMapperParam();
+        param.setPhoneNumber(phoneNumber);
+
+        if (authMapper.registerAccount(param) != 1) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         }
-        else {
-            // 未注册则注册
-            RegisterAccountMapperParam param = new RegisterAccountMapperParam();
-            param.setPhoneNumber(request.phoneNumber());
 
-            // 注册
-            if(authMapper.registerAccount(param) != 1) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-            }
+        return param.getId();
+    }
 
-            // 然后登录
-            // 签发 jwt 并返回
-            return jwtService.generateAccessToken(param.getId());
-        }
+    record LoginResult(String accessToken, UserResponse user) {
     }
 
     public void logout(Long userId) {
